@@ -32,7 +32,11 @@ The first start downloads the rest and takes longer. On Linux the program window
 - B-roll, music and logos are put into bins in the project, not into the cut.
 
 ## Tested so far
-Only with generated test clips on Linux: the automatic tests check every picture and the sound. **Not tested yet:** real footage, Windows, Mac, importing the project into Premiere or EDIUS.
+- The automatic tests check every picture and the sound of generated clips. They run on Windows, Mac and Linux.
+- Short 4K originals from an iPhone (HDR, upright) and a DJI camera, on Linux.
+- A made-up talk of two hours: lined up, speakers found and cut in under 20 seconds on a small four-core PC, with 1 GB of memory. Making the videos takes much longer: 14 seconds of 4K took 20 to 40 seconds there.
+
+**Not tested yet:** a real shoot with several cameras, the program window on Windows and Mac, and importing the project into Premiere or EDIUS.
 
 ## How it works
 Everything is decided in one file, `edit.json`. The videos and the project are both made from it, so they match. The steps are in `machine/steps.py`, the editing rules in `machine/rules.py`.

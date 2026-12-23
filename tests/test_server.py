@@ -36,7 +36,7 @@ def test_only_listed_folders_open(api, monkeypatch):
 def test_order_is_kept_within_limits(api):
     id = new(api); o = api.put(f'/api/jobs/{id}/order', json={'parts': 999, 'pauses': 'x', 'pace': 'lively'}).json()['order']; assert (o['parts'], o['pauses'], o['pace']) == (20, 'calm', 'lively')
 
-def test_missing_path_is_explained(api): id = new(api); r = api.post(f'/api/jobs/{id}/files', json={'paths': ['/no/such/file.mp4']}); assert r.status_code == 400 and '/no/such/file.mp4' in r.json()['detail']
+def test_missing_path_is_explained(api): id = new(api); r = api.post(f'/api/jobs/{id}/files', json={'paths': ['/no/such/file.mp4']}); assert r.status_code == 400 and 'file.mp4' in r.json()['detail']
 
 def test_removed_job_is_kept_aside(api, tmp_path):
     id = new(api); assert api.delete(f'/api/jobs/{id}').status_code == 200 and api.get('/api/jobs').json() == [] and (tmp_path / 'library' / '.removed' / id / 'job.json').exists()

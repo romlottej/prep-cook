@@ -11,6 +11,12 @@ from .media import FLAGS
 class Problem(Exception): """stops the step; the text is shown to the user as it is"""
 class Stopped(Exception): pass
 
+def remove(path):
+    """Windows holds a file for a moment after its program was ended. What is still left is removed at the next start."""
+    for _ in range(50):
+        try: return Path(path).unlink(missing_ok=True)
+        except PermissionError: time.sleep(.1)
+
 @contextmanager
 def awake():
     """the PC must not fall asleep while a job runs. The screen may."""
@@ -47,7 +53,7 @@ class Context:
         """gives a temporary name; the real file appears only when it is complete"""
         path = Path(path); tmp = path.with_name(path.stem + '.partial' + path.suffix); path.parent.mkdir(parents=True, exist_ok=True)
         try: yield tmp; tmp.replace(path)
-        finally: tmp.unlink(missing_ok=True)
+        finally: remove(tmp)
     def popen(self, cmd, **k):
         """a child program that pauses and stops together with the job"""
         self.wait(); p = subprocess.Popen([str(c) for c in cmd], **({'stdin': subprocess.DEVNULL} | k), **FLAGS); self.r.children.append(p); return p
@@ -87,8 +93,11 @@ class Runner:
         self.want = 'stop'; self._each('kill')
     def _each(self, what):
         for p in list(self.children):
-            try: getattr(psutil.Process(p.pid), what)()
-            except psutil.Error: pass
+            try: q = psutil.Process(p.pid); all_ = [q, *q.children(recursive=True)]        # on Windows ffmpeg is often started by a small launcher
+            except psutil.Error: continue
+            for q in all_:
+                try: getattr(q, what)()
+                except psutil.Error: pass
 
     def status(self):
         return {'state': self.state, 'step': self.i, 'of': len(self.steps), 'name': self.now.name, 'text': self.now.text, 'progress': self.part, 'problems': list(self.problems),

@@ -4,6 +4,7 @@ from fractions import Fraction
 import numpy as np
 from . import edit
 from .media import FLAGS, tool
+from .runner import remove
 SR, LUFS, PEAK = 48000, -14.0, -2.0         # the peak leaves room for what AAC adds
 _encoder = _hdr = None
 
@@ -104,7 +105,7 @@ def part(e, job, index, out, ctx):
         if done != total: raise RuntimeError(f'{done} of {total} pictures')
         if lost > 1: ctx.problem(f'{p.name}: {lost} pictures could not be read', 'The picture before them stands still there. Look at the camera file.')
         return 10 ** ((gain - 12.04) / 20)
-    finally: wav.unlink(missing_ok=True)
+    finally: remove(wav)
 
 def read(pipe, n):
     parts = []
