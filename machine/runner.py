@@ -1,5 +1,5 @@
 """Runs the steps of one version. A finished step leaves a done mark, so a crash or a power cut costs one step at most."""
-import errno, hashlib, json, re, subprocess, threading, time, traceback
+import errno, hashlib, json, re, subprocess, sys, threading, time, traceback
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -10,6 +10,20 @@ from .media import FLAGS
 
 class Problem(Exception): """stops the step; the text is shown to the user as it is"""
 class Stopped(Exception): pass
+
+@contextmanager
+def awake():
+    """the PC must not fall asleep while a job runs. The screen may."""
+    if sys.platform == 'win32':
+        import ctypes; state = ctypes.windll.kernel32.SetThreadExecutionState; state(0x80000001)      # holds for this thread
+        try: yield
+        finally: state(0x80000000)
+        return
+    try: p = subprocess.Popen(['caffeinate', '-i', 'cat'] if sys.platform == 'darwin' else ['systemd-inhibit', '--what=idle:sleep', '--who=Long Form Video Drafter', '--why=A job is running', 'cat'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError: p = None                                             # no such tool on this system
+    try: yield
+    finally:
+        if p: p.stdin.close(); p.wait()                                 # cat ends with its input, also when this program dies
 
 @dataclass
 class Step:
@@ -84,6 +98,8 @@ class Runner:
     def mark(self, s): return self.work_dir / (re.sub(r'\W+', '_', s.name.lower()) + '.done.json')
 
     def _go(self):
+        with awake(): self._steps()
+    def _steps(self):
         key = ''; fresh = False; mine = False
         try:
             self.waiting = True; self.note()

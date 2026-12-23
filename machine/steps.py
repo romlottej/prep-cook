@@ -23,6 +23,7 @@ def check_files(c):
             try: media.probe(p)
             except media.Unreadable as e: raise Problem(f'{p.name} cannot be read: {e.reason}.')
         c.progress(i / len(j.files))
+    if any(m.hdr for f in j.of('camera') for m in f.media) and not render.hdr_works(): c.problem('Some footage is HDR and will look grey in the videos', 'This ffmpeg cannot convert it: it was built without zscale. The project is not affected.')
 
 def save(c, name, e): e.save(c.work_dir / f'{name}.json')
 def load(c, name): return Edit.load(c.work_dir / f'{name}.json')
@@ -60,23 +61,19 @@ def videos(c):
 def projects(c):
     e = load(c, 'sound'); level = json.loads((c.work_dir / 'levels.json').read_text())
     for name in ('premiere', 'edius'):
-        if c.job.order[name]: xmeml.write(e, c.job, c.version_dir / f'{name}.xml', level, extra(c, 'for_project'))
+        if c.job.order[name]: xmeml.write(e, c.job, c.version_dir / f'{name}.xml', level)
 
-def extra(c, what):
-    return []
+def self_check(c): write_json(c.work_dir / 'findings.json', [vars(f) for f in check.version(c.version_dir, load(c, 'sound'), c.job, c)])
 
-def self_check(c): write_json(c.work_dir / 'findings.json', [vars(f) for f in [*check.version(c.version_dir, load(c, 'sound'), c.job, c), *extra(c, 'look_again')]])
-
-def report(c): package.finish(c.version_dir, [check.Finding(**f) for f in json.loads((c.work_dir / 'findings.json').read_text())], load(c, 'sound'), c.r.problems, c.job, extra(c, 'listed'))
+def report(c): package.finish(c.version_dir, [check.Finding(**f) for f in json.loads((c.work_dir / 'findings.json').read_text())], load(c, 'sound'), c.r.problems, c.job)
 
 def pick(*keys): return lambda job: [job.order.get(k) for k in keys]
-WHO = pick()
 STEPS = [
     Step('Check files', 'Reads every file', check_files, footage),
     Step('Sync', 'Lines up cameras and sound, corrects clocks that drift', sync),
-    Step('Who speaks', 'Marks each voice and every pause', voices, WHO),
-    Step('Parts', 'Splits the talk in its pauses and shortens long ones', parts, pick('parts', 'pauses', 'numbers')),
-    Step('Pictures', 'Switches cameras by who speaks', pictures, pick('pace', 'numbers')),
+    Step('Who speaks', 'Marks each voice and every pause', voices),
+    Step('Parts', 'Splits the talk in its pauses and shortens long ones', parts, pick('parts', 'pauses')),
+    Step('Pictures', 'Switches cameras by who speaks', pictures, pick('pace')),
     Step('Sound', 'Evens out the voices and turns closed microphones down', sound),
     Step('Videos', 'Makes the finished videos', videos),
     Step('Projects', 'Writes the project files', projects, pick('premiere', 'edius')),
@@ -84,6 +81,3 @@ STEPS = [
     Step('Report', 'Writes down where to look first', report),
 ]
 REUSE, MARKS = ('sync', 'voices'), ('check_files', 'sync', 'who_speaks')                                                   # a new version starts from these when the footage is the same
-
-def plan(job):
-    return STEPS

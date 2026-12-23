@@ -64,3 +64,12 @@ def test_zoom_cuts_in_closer(job, clip, ctx, tmp_path):
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(tmp_path / 'o.mp4'), '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True).stdout; v = np.frombuffer(raw, np.uint8).reshape(-1, 360, 640)
     band = lambda f: int((np.abs(v[f].astype(int) - 60).max(1) > 30).sum())
     assert len(v) == 20 and 85 <= band(5) <= 95 and band(15) >= 170
+
+def test_hdr_becomes_normal_colours(job, clip, ctx, tmp_path):
+    if not render.hdr_works(): pytest.skip('this ffmpeg has no zscale')
+    p = clip('camA.mp4', seconds=2, size='320x180'); q = p.with_name('phone.mp4')
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=0xBFBFBF:s=320x180:r=25:d=2', '-i', p, '-map', '0:v', '-map', '1:a', '-vf', 'format=yuv420p10le,setparams=color_trc=arib-std-b67:color_primaries=bt2020:colorspace=bt2020nc', '-c:v', 'libx264', q], check=True)
+    a, = job.add([q]); assert a.media[0].hdr
+    render.part(Edit((25, 1), (320, 180), [Part('P', [Span(0, 40)], [Cut(0, a.id, '', 1)])], [Angle(a.id, 0)], [Sound(a.id, 0)]), job, 0, tmp_path / 'o.mp4', ctx)
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', tmp_path / 'o.mp4', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True).stdout
+    assert len(raw) == 40 * 320 * 180 and np.frombuffer(raw, np.uint8).mean() > 200                # 75 % HLG is the white of a page

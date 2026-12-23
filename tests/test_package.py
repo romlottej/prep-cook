@@ -1,6 +1,7 @@
 import hashlib, json, sys
 import numpy as np, pytest
-from machine import check, draft, edit, package, render, steps
+import draft
+from machine import check, edit, package, render, steps
 from machine.edit import Angle, Cut, Edit, Part, Sound, Span
 from machine.runner import Runner
 from made_up_talk import conversation, record

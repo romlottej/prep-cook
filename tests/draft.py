@@ -1,7 +1,7 @@
 """The simplest valid edit: everything synced at zero, equal parts, a new angle every 8 seconds."""
 from fractions import Fraction
-from . import edit
-from .edit import Angle, Cut, Edit, Part, Sound, Span
+from machine import edit
+from machine.edit import Angle, Cut, Edit, Part, Sound, Span
 
 def make(job):
     e = Edit(job.rate, job.size, [], [Angle(f.id, 0) for f in job.of('camera')], [])

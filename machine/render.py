@@ -5,7 +5,7 @@ import numpy as np
 from . import edit
 from .media import FLAGS, tool
 SR, LUFS, PEAK = 48000, -14.0, -2.0         # the peak leaves room for what AAC adds
-_encoder = None
+_encoder = _hdr = None
 
 def encoder():
     """the graphics card if a test picture really works, else the processor"""
@@ -15,6 +15,14 @@ def encoder():
         r = subprocess.run([tool('ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i', 'color=s=640x360:d=0.2', *nv, '-f', 'null', '-'], capture_output=True, stdin=subprocess.DEVNULL, **FLAGS)
         _encoder = nv if r.returncode == 0 else ['-c:v', 'libx264', '-preset', 'fast', '-crf', '18']
     return _encoder
+
+HDR = ',zscale=transfer=linear:npl=203,format=gbrpf32le,zscale=primaries=bt709,tonemap=mobius:desat=0,zscale=transfer=bt709:matrix=bt709:range=tv'      # to normal colours, else it looks grey
+def hdr_works():
+    """not every ffmpeg was built with the filters for it"""
+    global _hdr
+    if _hdr is None:
+        o = subprocess.run([tool('ffmpeg'), '-hide_banner', '-filters'], capture_output=True, stdin=subprocess.DEVNULL, **FLAGS).stdout; _hdr = b' zscale ' in o and b' tonemap ' in o
+    return _hdr
 
 def piece_sound(piece, rate, ctx):
     """exactly the samples of this piece, mono"""
@@ -59,30 +67,30 @@ def loudness(path, ctx):
     return gain
 def limiter(g): return f'volume={g:.2f}dB,aresample=192000,alimiter=limit={10 ** (PEAK / 20):.4f}:attack=3:release=60:level=0:latency=1,aresample={SR}'
 
-def pictures(piece, m, e, ctx, zoom=1.0, crop=None):
+def pictures(piece, m, e, ctx, zoom=1.0):
     """raw pictures of one piece at the job's rate"""
     w, h = e.size; rate = Fraction(*e.rate); same = m.rate == tuple(e.rate) and not m.variable_rate
     lead = 0 if same else min(piece.start, round(rate))                   # start a second early, so the picture that is showing is known
     first = Fraction(piece.start - lead) / rate; ss = max(Fraction(0), first - (1 / rate / 2 if same else 0)); shift = float(first - ss)
     vf = f'setpts=PTS-{shift:.6f}/TB,fps={rate}:start_time=0' + (f',trim=start_frame={lead},setpts=PTS-STARTPTS' if lead else '')
-    vf += (f',scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1' if crop is None else f',scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,crop={w}:{h}:clip({crop}*iw-{w}/2\\,0\\,iw-{w}):(ih-{h})/2,setsar=1') + (f',scale={round(w * zoom / 2) * 2}:{round(h * zoom / 2) * 2}:flags=bicubic,crop={w}:{h}' if zoom != 1 else '') + ',format=yuv420p'
+    vf += f',scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1' + (HDR if m.hdr and hdr_works() else '') + (f',scale={round(w * zoom / 2) * 2}:{round(h * zoom / 2) * 2}:flags=bicubic,crop={w}:{h}' if zoom != 1 else '') + ',format=yuv420p'
     return ctx.popen([tool('ffmpeg'), '-v', 'error', '-ss', f'{float(ss):.6f}', '-i', piece.path, '-map', '0:v:0', '-vf', vf, '-frames:v', piece.length, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], stdout=subprocess.PIPE, bufsize=0)
 
-def part(e, job, index, out, ctx, over=None):
-    """makes the video of one part; returns how much the sound was turned up. over: a picture filter for the finished picture, run inside the work folder"""
+def part(e, job, index, out, ctx):
+    """makes the video of one part; returns how much the sound was turned up"""
     p = e.parts[index]; total = edit.length(p); w, h = e.size; size = w * h * 3 // 2; wav = ctx.work_dir / f'mix_{index}.wav'; done = lost = 0
     try:
         mix(e, job, p, wav, ctx, .1); gain = loudness(wav, ctx)
         with ctx.whole(out) as tmp:
             with open(ctx.work_dir / 'encoder.txt', 'w+b') as log:
-                enc = ctx.popen([tool('ffmpeg'), '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{w}x{h}', '-r', str(Fraction(*e.rate)), '-i', '-', '-i', wav.resolve(), *(['-vf', over] if over else []), '-map', '0:v', '-map', '1:a', '-af', limiter(gain), *encoder(),
+                enc = ctx.popen([tool('ffmpeg'), '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{w}x{h}', '-r', str(Fraction(*e.rate)), '-i', '-', '-i', wav.resolve(), '-map', '0:v', '-map', '1:a', '-af', limiter(gain), *encoder(),
                                  '-pix_fmt', 'yuv420p', '-g', round(Fraction(*e.rate)) * 2, '-c:a', 'aac', '-b:a', '256k', '-ac', '2', '-movflags', '+faststart', tmp.resolve()], stdin=subprocess.PIPE, stderr=log, cwd=ctx.work_dir)
                 last = bytes([16]) * (w * h) + bytes([128]) * (w * h // 2)
                 try:
                     for c, nxt in zip(p.cuts, [c.at for c in p.cuts[1:]] + [total]):
                         for at, a, b in edit.clock_ranges(p, c.at, nxt):
                             for x in edit.pieces(e, job, e.angle(c.angle), a, b):
-                                dec = pictures(x, job.file(c.angle).media[x.index], e, ctx, c.zoom, c.crop)
+                                dec = pictures(x, job.file(c.angle).media[x.index], e, ctx, c.zoom)
                                 for _ in range(x.length):
                                     buf = read(dec.stdout, size)
                                     if len(buf) < size: lost += 1

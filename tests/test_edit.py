@@ -1,5 +1,6 @@
 import pytest
-from machine import draft, edit
+import draft
+from machine import edit
 from machine.edit import Angle, Cut, Edit, Part, Sound, Span
 
 def ready(job, clip, cams=2, seconds=20, **k):

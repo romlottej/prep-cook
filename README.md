@@ -13,20 +13,22 @@ Give it the cameras and the microphones. You get back:
 Every version is kept. Nothing is uploaded, and your footage is only read, never changed.
 
 ## Install
-You need [Python 3.12 or newer](https://www.python.org/downloads/), [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/download.html).
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [ffmpeg](https://ffmpeg.org/download.html):
+   - Windows: `winget install astral-sh.uv Gyan.FFmpeg`
+   - Mac, with [Homebrew](https://brew.sh): `brew install uv ffmpeg`
+   - Linux: ffmpeg from your package manager, uv from its page
+2. Download this repository and unpack it.
+3. Double-click `start.bat` (Windows) or `start.command` (Mac). On Linux, run `./start.command`.
 
-    git clone <this repository>
-    cd long-form-video-drafter
-    uv run --extra window python -m machine.app
-
-On Linux the program window also needs GTK or Qt, see the [pywebview page](https://pywebview.flowrl.com/guide/installation.html). Without it, this shows the same pages in your browser:
-
-    uv run python -m machine.app --browser
+The first start downloads the rest and takes longer. On Linux the program window needs GTK or Qt, see the [pywebview page](https://pywebview.flowrl.com/guide/installation.html). Without it, the program opens in your browser. You can also ask for that with `--browser`. A browser hides where a dropped file is, so there you paste the path of the footage folder.
 
 ## Good to know
 - **One microphone per person** gives the best camera switching. With one microphone for everybody it cannot tell who speaks, and changes cameras by time.
 - Write the person's name beside their camera and their microphone, and "Wide" beside the wide shot.
 - It works by fixed rules. It does not understand what is said, so it never decides what is interesting. You do.
+- Two people recorded on the left and right side of one file count as one microphone. Split it first: `ffmpeg -i both.wav -af "pan=mono|c0=c0" left.wav -af "pan=mono|c0=c1" right.wav`
+- The PC stays awake while a job runs. The videos are 1920x1080 at most.
+- HDR footage from phones is turned into normal colours in the videos. In the project it stays as it was shot.
 - B-roll, music and logos are put into bins in the project, not into the cut.
 
 ## Tested so far

@@ -88,8 +88,8 @@ class Job:
     @property
     def size(self):
         s = [(m.width, m.height) for f in self.of('camera') for m in f.media]
-        w, h = max(s, key=lambda x: x[0] * x[1], default=(1920, 1080))
-        return (1920, 1080) if w * h > 1920 * 1080 and w >= h else (w // 2 * 2, h // 2 * 2)
+        w, h = max([x for x in s if x[0] >= x[1]] or s, key=lambda x: x[0] * x[1], default=(1920, 1080))         # one upright phone does not turn the whole talk upright
+        return ((1920, 1080) if w >= h else (1080, 1920)) if w * h > 1920 * 1080 else (w // 2 * 2, h // 2 * 2)
 
     def add(self, paths):
         known = {p for f in self.files for p in f.paths}; found = []

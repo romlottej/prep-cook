@@ -60,3 +60,8 @@ def test_guesses_block_until_accepted(clip, job):
 def test_two_jobs_with_the_same_name(tmp_path):
     a, b = jobs.create(tmp_path, 'Bor?'), jobs.create(tmp_path, 'Bor?')
     assert a.dir != b.dir and '?' not in a.dir.name and not jobs.create(tmp_path, 'con').dir.name.lower() == 'con'
+
+def test_one_upright_phone_does_not_turn_the_video(job, clip):
+    up = job.add([clip('phone.mp4', size='360x640')])[0]; assert job.size == (360, 640)
+    up.media[0].width, up.media[0].height = 2160, 3840; assert job.size == (1080, 1920)
+    job.add([clip('camA.mp4')]); assert job.size == (640, 360)

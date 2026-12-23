@@ -86,10 +86,24 @@ def test_pause_holds_a_child_program(tmp_path, job):
     r.stop(); wait(r, 'stopped')                                      # also ends the child
     n = out.stat().st_size; time.sleep(.2); assert out.stat().st_size == n
 
-def test_two_writers_do_not_fight(tmp_path, job):
+def test_two_writers_do_not_fight(tmp_path, job, monkeypatch):
     import threading
+    monkeypatch.setattr(jobs.os, 'fsync', lambda f: None)            # the disk would only slow the race down
     r = Runner(job, steps(tmp_path / 'log'), 'v1'); r.work_dir.mkdir(parents=True); err = []
     def write():
         try: [r.note() for _ in range(150)]
         except Exception as e: err.append(e)
     ts = [threading.Thread(target=write) for _ in range(4)]; [t.start() for t in ts]; [t.join() for t in ts]; assert not err, err[0]
+
+def test_the_pc_stays_awake_only_while_a_job_runs(tmp_path, job, monkeypatch):
+    from contextlib import contextmanager
+    from machine import runner
+    seen = []
+    @contextmanager
+    def fake(): seen.append('on'); yield; seen.append('off')
+    monkeypatch.setattr(runner, 'awake', fake); r = Runner(job, steps(tmp_path / 'log', n=1, **{'1': lambda c: seen.append('step')}), 'v1'); r.start(); wait(r, 'done'); r.thread.join(5)
+    assert seen == ['on', 'step', 'off']
+
+def test_awake_leaves_nothing_behind():
+    from machine import runner
+    with runner.awake(): pass

@@ -21,6 +21,7 @@ class Media:
     samples: int
     start_tc: str | None
     variable_rate: bool
+    hdr: bool = False
     @property
     def seconds(self): return Fraction(self.frames * self.rate[1], self.rate[0]) if self.frames else Fraction(self.samples, self.sample_rate or 1)
 
@@ -44,11 +45,12 @@ def probe(path):
     v = next((s for s in st if s['codec_type'] == 'video' and not s.get('disposition', {}).get('attached_pic')), None)
     a = next((s for s in st if s['codec_type'] == 'audio'), None)
     if not v and not a: raise Unreadable(path, 'there is no picture or sound in it')
-    total = Fraction(d['format'].get('duration') or '0'); frames, rate, w, h, vfr = 0, (0, 1), 0, 0, False
+    total = Fraction(d['format'].get('duration') or '0'); frames, rate, w, h, vfr, hdr = 0, (0, 1), 0, 0, False, False
     if v:
         base, avg = (Fraction(v[k]) if v.get(k, '0/0') not in ('0/0', '0/1') else Fraction(0) for k in ('r_frame_rate', 'avg_frame_rate'))
         vfr = bool(avg) and abs(base - avg) / avg > Fraction(1, 100)
         true = (snap(base) if vfr else snap(avg or base)) or min(RATES, key=lambda r: abs(r - (avg or base)))
+        hdr = v.get('color_transfer') in ('arib-std-b67', 'smpte2084')
         length = Fraction(v.get('duration') or total)
         frames = int(v['nb_frames']) if not vfr and v.get('nb_frames') else round(length * true)
         rate, w, h = (true.numerator, true.denominator), v['width'], v['height']
@@ -57,7 +59,7 @@ def probe(path):
         if not frames: raise Unreadable(path, 'there is no picture in it')
     sr = int(a['sample_rate']) if a else 0
     tc = next((s['tags']['timecode'] for s in [d['format'], *st] if s.get('tags', {}).get('timecode')), None)
-    return Media(frames, rate, w, h, int(a['channels']) if a else 0, sr, round(Fraction(a.get('duration') or total) * sr) if a else 0, tc, vfr)
+    return Media(frames, rate, w, h, int(a['channels']) if a else 0, sr, round(Fraction(a.get('duration') or total) * sr) if a else 0, tc, vfr, hdr)
 
 def tc_frame(tc, rate):
     """time code text -> frame number (drop-frame aware)"""

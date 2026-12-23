@@ -39,15 +39,13 @@ class Writer:
         n = m.frames or int(m.seconds * self.base)
         return f'<file id="{fid}"><name>{esc(name)}</name><pathurl>{esc(url(path))}</pathurl>{rate_xml(rate)}<duration>{n}</duration>{tc_xml(rate, m.start_tc if m.frames and m.start_tc else "00:00:00:00")}<media>{x}</media></file>'
 
-    def scale(self, m, zoom=1.0, crop=None):
-        """Premiere shows a clip at its own size; this makes it fit the sequence, or fill it around one spot"""
-        w, h = self.e.size; v = (min if crop is None else max)(w / m.width, h / m.height) * zoom if m.width else 1; move = ''
-        if crop is not None:                                 # how far the clip is moved, counted in clip widths
-            room = (m.width * v - w) / 2; x = max(-room, min(room, (.5 - crop) * m.width * v)); move = f'<parameter authoringApp="PremierePro"><parameterid>center</parameterid><name>Center</name><value><horiz>{x / m.width:.5f}</horiz><vert>0</vert></value></parameter>'
+    def scale(self, m, zoom=1.0):
+        """Premiere shows a clip at its own size; this makes it fit the sequence"""
+        w, h = self.e.size; v = min(w / m.width, h / m.height) * zoom if m.width else 1
         v *= 100
-        if abs(v - 100) < .01 and not move: return ''
+        if abs(v - 100) < .01: return ''
         return ('<filter><effect><name>Basic Motion</name><effectid>basic</effectid><effectcategory>motion</effectcategory><effecttype>motion</effecttype><mediatype>video</mediatype>'
-                f'<parameter authoringApp="PremierePro"><parameterid>scale</parameterid><name>Scale</name><valuemin>0</valuemin><valuemax>1000</valuemax><value>{v:.2f}</value></parameter>{move}</effect></filter>')
+                f'<parameter authoringApp="PremierePro"><parameterid>scale</parameterid><name>Scale</name><valuemin>0</valuemin><valuemax>1000</valuemax><value>{v:.2f}</value></parameter></effect></filter>')
 
     def clip(self, id, f, piece, at, on=True, channel=0, extra='', attr=''):
         m = f.media[piece.index]; name = re.split(r'[\\/]', str(piece.path))[-1]
@@ -58,7 +56,7 @@ class Writer:
 
     def picture_tracks(self, part):
         top = [(at + p.at, p, c) for c, nxt in zip(part.cuts, [c.at for c in part.cuts[1:]] + [edit.length(part)]) for at, a, b in edit.clock_ranges(part, c.at, nxt) for p in edit.pieces(self.e, self.job, self.e.angle(c.angle), a, b)]
-        out = ''.join(self.clip(self.id(), self.job.file(c.angle), p, at, extra=self.scale(self.job.file(c.angle).media[p.index], c.zoom, c.crop) + (f'<comments><mastercomment1>{esc(c.reason)}</mastercomment1></comments>' if c.reason else '')) for at, p, c in top)
+        out = ''.join(self.clip(self.id(), self.job.file(c.angle), p, at, extra=self.scale(self.job.file(c.angle).media[p.index], c.zoom) + (f'<comments><mastercomment1>{esc(c.reason)}</mastercomment1></comments>' if c.reason else '')) for at, p, c in top)
         yield out
         for a in self.e.angles:
             yield ''.join(self.clip(self.id(), self.job.file(a.file_id), p, at + p.at, on=False, extra=self.scale(self.job.file(a.file_id).media[p.index])) for at, x, y in edit.clock_ranges(part, 0, edit.length(part)) for p in edit.pieces(self.e, self.job, a, x, y))
@@ -105,13 +103,9 @@ def uncut(e, job):
     b = [edit.bounds(e, job, a) for a in e.angles]; lo, hi = min(x for x, _ in b), max(y for _, y in b)
     return Part('Synced, uncut', [Span(lo, hi)], [Cut(0, e.angles[0].file_id, '', 1)])
 
-def write(e, job, path, levels=None, more=()):
-    """more: [(Edit, levels)] with another picture size, put behind the parts"""
+def write(e, job, path, levels=None):
     w = Writer(e, job); levels = levels or [1.0] * len(e.parts); parts = [*zip(e.parts, levels), (uncut(e, job), 1.0)]
-    body = w.bins() + ''.join(w.sequence(p, i + 1, l) for i, (p, l) in enumerate(parts)); k = len(parts)
-    for x, lv in more:
-        w.e = x
-        for p, l in zip(x.parts, lv): k += 1; body += w.sequence(p, k, l)
+    body = w.bins() + ''.join(w.sequence(p, i + 1, l) for i, (p, l) in enumerate(parts))
     text = f'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="4"><project><name>{esc(job.name)}</name><children>{body}</children></project></xmeml>\n'
     ET.fromstring(text.encode()); tmp = Path(str(path) + '.partial'); tmp.write_text(text, encoding='utf-8'); tmp.replace(path)
 

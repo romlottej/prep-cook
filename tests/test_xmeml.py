@@ -2,7 +2,8 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 import pytest
-from machine import draft, edit, jobs, media, xmeml
+import draft
+from machine import edit, jobs, media, xmeml
 from machine.edit import Angle, Cut, Edit, Part, Sound, Span
 
 def write(e, job, tmp_path, **k):
