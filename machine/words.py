@@ -57,7 +57,7 @@ def listen(e, job, turns, quiet, ctx, model=None):
             x = np.asarray(sound[round(a / r * SR):round(b / r * SR)], np.float32) / 32768
             if not len(x): continue
             def block():
-                got = []; seg, info = model.transcribe(x, language=lang, word_timestamps=True, vad_filter=True, beam_size=5 if gpu or name == 'small' else 2, condition_on_previous_text=False)
+                got = []; seg, info = model.transcribe(x, language=lang, word_timestamps=True, vad_filter=True, beam_size=5 if gpu or name == 'small' else 2, condition_on_previous_text=False, hotwords=job.order['known'][:600] or None)
                 for s in seg:
                     for w in s.words or []:
                         i, k = a + round(w.start * r), a + max(round(w.end * r), round(w.start * r) + 1)

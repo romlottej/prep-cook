@@ -1,4 +1,5 @@
 import re, subprocess
+
 import numpy as np, pytest
 from types import SimpleNamespace as N
 from machine import subs, words
@@ -78,6 +79,10 @@ def test_a_night_with_subtitles_and_a_finished_video(tmp_path, clip, monkeypatch
         s = cook('/versions/1/finish', burn=True); x = np.frombuffer(frames(folder / 'final/part_01.mp4'), np.uint8).reshape(-1, 180, 320); y = np.frombuffer(same, np.uint8).reshape(-1, 180, 320); at = int((m['start'] + .1) * 25); assert len(x) == len(y) and (np.abs(x[at].astype(int) - y[at])[120:] > 90).sum() > 40 and (np.abs(x[at].astype(int) - y[at])[:90] > 90).sum() == 0
     c.put(v, json={'lines': []}); assert c.get(u).json()['versions'][0]['final'] == 'old' and c.post(v + '/again').json()['lines'][0][2].startswith('Ez egy kurva')
     c.put(u + '/order', json={'pauses': 'calm'}); cook(); assert len(heard) == 1 and c.get(u + '/versions/2/subtitles/1').json()['words']                                                                                               # the speech is not heard again
+    monkeypatch.setattr(models, 'writers', lambda: []); monkeypatch.setattr(Speech, 'said', 'We lost the whole harvest that night and nobody said a word until morning. Then the neighbours came with baskets full of their own shit for us. That wine won gold.')                     # with shorts, and a new name to listen for: it is heard again
+    c.put('/api/teach', json={'words': ' Kékfrankos,Villány ,, Kékfrankos'}); s = c.put(u + '/order', json={'shorts': 1, 'len': 30}).json(); s = cook(); v3 = s['versions'][0]; assert len(heard) == 2 and v3['order']['known'] == 'Kékfrankos, Villány' and [x['by'] for x in v3['shorts']] == ['rules'] and any('swear word' in x['title'] for x in v3['look'])
+    f = Path(v3['folder']); from machine import media, xmeml; m = media.probe(f / 'shorts/short_01.mp4'); assert (m.width, m.height) == (1080, 1920) and (f / 'subtitles/short_01.srt').exists() and xmeml.validate(f / 'premiere.xml') == [] and '<name>Short 1</name>' in (f / 'premiere.xml').read_text()
+    assert c.get(u + '/versions/3/short/1').status_code == 200 and c.get(u + '/versions/3/short_picture/1').content[:2] == b'\xff\xd8'
 
 def test_without_a_model_the_order_cannot_start(tmp_path, clip, monkeypatch):
     from fastapi.testclient import TestClient
@@ -90,3 +95,21 @@ def test_a_card_that_fails_falls_back(job, clip, ctx, monkeypatch):
         def transcribe(self, *a, **k): raise RuntimeError('Library cublas64_12.dll is not found')
     shoot(job, clip); job.order |= {'ear': 'auto'}; got = []; monkeypatch.setattr(words, 'card', lambda: True); monkeypatch.setattr(words, 'ready', lambda n: None); monkeypatch.setattr(words, 'speech', lambda n, gpu: got.append((n, gpu)) or (Broken() if gpu else Speech()))
     from machine import listen; e = Edit((25, 1), (320, 180), [], *listen.sync(job, ctx)); w = words.listen(e, job, [], [], ctx); assert len(w) == 6 and got[0] == ('large-v3', True) and got[1][1] is False and 'graphics card' in ctx.r.problems[0]['title']
+
+def test_corrections_teach_names_and_make_training_pairs(tmp_path, clip):
+    import csv, json, time, wave
+    from pathlib import Path
+    from fastapi.testclient import TestClient
+    from machine import jobs, server
+    from test_package import cook
+    j = shoot(jobs.create(tmp_path / 'r', 'x'), clip); j.order |= {'parts': 1, 'pauses': 'keep'}; v, _ = cook(j); w = j.dir / 'work' / 'v1'; words.save(w / 'words.json', W('A villa nyári kék frankos jó bor.', 50)); subs.save(w, v, 1, subs.fresh(w, v, 1))
+    c = TestClient(server.make(tmp_path / 'r', 'k'), base_url='http://127.0.0.1', headers={'X-Token': 'k'}); u = f'/api/jobs/{j.dir.name}/versions/1/subtitles/1'; assert c.get('/api/teach').json()['checked'] == 0 and c.post('/api/teach/lesson').status_code == 409
+    L = c.get(u).json()['lines']; L[0][2] = 'A villányi *Kékfrankos* jó bor.'; c.put(u, json={'lines': L}); t = c.get('/api/teach').json(); assert t['checked'] == 1 and set(t['suggested']) == {'villányi', 'Kékfrankos'}
+    assert c.put('/api/teach', json={'words': 'kékfrankos'}).json()['suggested'] == ['villányi']; c.post('/api/teach/lesson')
+    for _ in range(100):
+        t = c.get('/api/teach').json()
+        if not t['busy']: break
+        time.sleep(.05)
+    assert t['made']['pairs'] == 1 and not t['error']; d = Path(t['made']['folder']); rows = list(csv.DictReader(open(d / 'metadata.csv', encoding='utf-8'))); assert rows == [{'file_name': 'audio/00001.wav', 'transcription': 'A villányi Kékfrankos jó bor.'}]
+    with wave.open(str(d / rows[0]['file_name'])) as f: assert f.getframerate() == 16000 and abs(f.getnframes() / 16000 - (L[0][1] - L[0][0] + .2)) < .02
+    c.post(u + '/again'); assert c.get('/api/teach').json()['checked'] == 0

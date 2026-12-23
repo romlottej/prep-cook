@@ -1,6 +1,6 @@
 """What happens in the night, in order. Each step reads what the one before it wrote."""
 import json, time
-from . import check, edit, listen, media, package, render, rules, subs, words, xmeml
+from . import check, edit, listen, media, package, render, rules, shorts, subs, words, xmeml
 from .edit import Edit
 from .jobs import many, write_json
 from .runner import Problem, Step
@@ -23,7 +23,7 @@ def check_files(c):
             try: media.probe(p)
             except media.Unreadable as e: raise Problem(f'{p.name} cannot be read: {e.reason}.')
         c.progress(i / len(j.files))
-    if j.order['subs']: words.ready(words.chosen(j.order, words.card()))
+    if j.order['subs'] or j.order['shorts']: words.ready(words.chosen(j.order, words.card()))
     if any(m.hdr for f in j.of('camera') for m in f.media) and not render.hdr_works(): c.problem('Some footage is HDR and will look grey in the videos', 'This ffmpeg cannot convert it: it was built without zscale. The project is not affected.')
 
 def save(c, name, e): e.save(c.work_dir / f'{name}.json')
@@ -69,19 +69,19 @@ def videos(c):
 def projects(c):
     e = load(c, 'sound'); level = json.loads((c.work_dir / 'levels.json').read_text())
     for name in ('premiere', 'edius'):
-        if c.job.order[name]: xmeml.write(e, c.job, c.version_dir / f'{name}.xml', level)
+        if c.job.order[name]: xmeml.write(e, c.job, c.version_dir / f'{name}.xml', level, shorts.for_project(c))
 
-def self_check(c): write_json(c.work_dir / 'findings.json', [vars(f) for f in check.version(c.version_dir, load(c, 'sound'), c.job, c)])
+def self_check(c): write_json(c.work_dir / 'findings.json', [vars(f) for f in [*check.version(c.version_dir, load(c, 'sound'), c.job, c), *shorts.look_again(c)]])
 
-def report(c): package.finish(c.version_dir, [check.Finding(**f) for f in json.loads((c.work_dir / 'findings.json').read_text())], load(c, 'sound'), c.r.problems, c.job)
+def report(c): package.finish(c.version_dir, [check.Finding(**f) for f in json.loads((c.work_dir / 'findings.json').read_text())], load(c, 'sound'), c.r.problems, c.job, shorts.listed(c))
 
 def pick(*keys): return lambda job: [job.order.get(k) for k in keys]
 STEPS = [
     Step('Check files', 'Reads every file', check_files, footage),
     Step('Sync', 'Lines up cameras and sound, corrects clocks that drift', sync),
     Step('Who speaks', 'Marks each voice and every pause', voices),
-    Step('Parts', 'Splits the talk in its pauses and shortens long ones', parts, pick('parts', 'pauses')),
-    Step('Pictures', 'Switches cameras by who speaks', pictures, pick('pace')),
+    Step('Parts', 'Splits the talk in its pauses and shortens long ones', parts, pick('parts', 'pauses', 'numbers')),
+    Step('Pictures', 'Switches cameras by who speaks', pictures, pick('pace', 'numbers')),
     Step('Sound', 'Evens out the voices and turns closed microphones down', sound),
     Step('Videos', 'Makes the finished videos', videos),
     Step('Projects', 'Writes the project files', projects, pick('premiere', 'edius')),
@@ -92,9 +92,10 @@ REUSE, MARKS = ('sync', 'voices', 'words'), ('check_files', 'sync', 'who_speaks'
 
 def plan(job):
     out = list(STEPS)
-    if job.order['subs']:
-        at = lambda n: next(i for i, s in enumerate(out) if s.name == n) + 1
-        out.insert(at('Who speaks'), Step('Words', 'Writes down every word with its time', make_words, pick('lang', 'ear', 'own'))); out.insert(at('Projects'), Step('Subtitles', 'Puts the words into subtitles', subtitles))
+    o = job.order; add = lambda after, *s: out.insert(next(i for i, x in enumerate(out) if x.name == after) + 1, Step(*s))
+    if o['subs'] or o['shorts']: add('Who speaks', 'Words', 'Writes down every word with its time', make_words, pick('lang', 'ear', 'own', 'known'))
+    if o['subs']: add('Projects', 'Subtitles', 'Puts the words into subtitles', subtitles)
+    if o['shorts']: add('Sound', 'Moments', 'Picks the shorts and finds the faces', lambda c: shorts.moments(c, load(c, 'sound'), *heard(c)), pick('shorts', 'len', 'writer')); add('Videos', 'Shorts', 'Makes the upright videos', shorts.videos, pick('caps'))
     return out
 
 def finishing(burn): return [Step('Finished videos', 'Puts in the bleeps and subtitles', lambda c: subs.finish(c, burn), lambda job: time.time())]       # always done again

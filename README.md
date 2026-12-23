@@ -1,6 +1,8 @@
 # Long Form Video Drafter
 
-Turns the raw recordings of a talk, interview or podcast into a first cut, overnight, on your own PC.
+Turns the raw recordings of a talk, interview or podcast into an editable draft, overnight, on your own PC.
+
+**It does not replace the editor.** It does the slow part: syncing, switching cameras, shortening pauses, levelling voices. You open the draft as a project and spend your time on the details and the creative work. Every cut and every angle can be changed.
 
 Give it the cameras and the microphones. You get back:
 
@@ -10,8 +12,9 @@ Give it the cameras and the microphones. You get back:
 - a project for Premiere (FCP7 XML) with every camera synced under the cut, so you can swap any angle
 - a short report: where to look first
 - a subtitle editor that also finds swear words and bleeps them
+- if you want, upright shorts as a starting point, each also in the project
 
-The program works without AI. If you want, you add a speech model to it, and it writes the subtitles for you.
+The program works without AI. If you want, you add AI models to it: one writes the subtitles, one helps to pick the shorts. They run on your PC. You can teach it with your own material.
 
 Every version is kept. Nothing is uploaded, and your footage is only read, never changed.
 
@@ -48,10 +51,31 @@ None is included. Open "AI models" in the program, choose one and press "Install
 
 On a small four-core PC without a graphics card, one minute of Hungarian took 17 seconds with Small and 26 with Turbo. Turbo made clearly fewer mistakes, but names are often wrong with both. An NVIDIA card also needs the CUDA libraries, see [faster-whisper](https://github.com/SYSTRAN/faster-whisper#gpu). Without them the processor does the work, and the report says so.
 
+Names it should know go under "Teach it".
+
+**Shorts** need a speech model, because they are cut at whole sentences. Which moments are picked depends on what you have:
+
+- With a language model it reads the talk. Install [Ollama](https://ollama.com) and fetch any model with it; the program finds it by itself. A bigger model picks better and needs a better PC. Ollama's cloud models are never used, because they would upload the talk.
+- Without one, fixed rules pick moments that start after a pause and have few gaps. They do not understand what is said.
+
+The picture is cropped around the biggest face, one position for each shot. If the camera moves a lot, the speaker can slip out: move the crop in the project. Shorts are not bleeped; the report tells you if one has a swear word in it.
+
+## Teach it with your own material
+No model is trained by us, and the program does not train one either. It learns in three ways, all under "Teach it". Nothing leaves your PC.
+
+1. **How you cut.** Give it finished videos of a client or show. It measures how long a shot stays and how long a pause may be, and cuts the next job that way. This works without AI.
+2. **Names and words.** The speech model listens for the names you list. Words you correct in the subtitles are offered for the list.
+3. **Your own speech model.** Your corrected subtitles become a training folder: short sound files and `metadata.csv` with their text. Train with it on a PC with a strong graphics card, or with a service you trust:
+   - Follow [Fine-tune Whisper](https://huggingface.co/blog/fine-tune-whisper) by Hugging Face. Load the folder with `load_dataset("audiofolder", data_dir="your folder")`. The text is in the column `transcription`.
+   - Convert the result: `ct2-transformers-converter --model my-model --output_dir my-model-ct2 --copy_files tokenizer.json preprocessor_config.json`
+   - In the program choose "AI models", "My own", and give the path of `my-model-ct2`.
+
+   A few minutes of speech will not make a better model; plan for hours. Use only voices of people who agreed to it.
+
 ## Good to know
 - **One microphone per person** gives the best camera switching. With one microphone for everybody it cannot tell who speaks, and changes cameras by time.
 - Write the person's name beside their camera and their microphone, and "Wide" beside the wide shot.
-- The cut is made by fixed rules. The program does not understand what is said, so it never decides what is interesting. You do.
+- The long cut is made by fixed rules. They do not understand what is said, so they never decide what is interesting. You do.
 - Two people recorded on the left and right side of one file count as one microphone. Split it first: `ffmpeg -i both.wav -af "pan=mono|c0=c0" left.wav -af "pan=mono|c0=c1" right.wav`
 - The PC stays awake while a job runs. The videos are 1920x1080 at most.
 - HDR footage from phones is turned into normal colours in the videos. In the project it stays as it was shot.
@@ -60,9 +84,10 @@ On a small four-core PC without a graphics card, one minute of Hungarian took 17
 ## Tested so far
 - The automatic tests check every picture and the sound of generated clips. They run on Windows, Mac and Linux.
 - Short 4K originals from an iPhone (HDR, upright) and a DJI camera, on Linux.
+- One short with captions from a real handheld interview, picked by the fixed rules. The Small model made many mistakes in that outdoor Hungarian talk.
 - A made-up talk of two hours: lined up, speakers found and cut in under 20 seconds on a small four-core PC, with 1 GB of memory. Making the videos takes much longer: 14 seconds of 4K took 20 to 40 seconds there.
 
-**Not tested yet:** a real shoot with several cameras, the program window on Windows and Mac, and importing the project into Premiere or EDIUS.
+**Not tested yet:** a real shoot with several cameras, shorts picked by a real language model, training your own speech model, the program window on Windows and Mac, and importing the project into Premiere or EDIUS.
 
 ## How it works
 Everything is decided in one file, `edit.json`. The videos and the project are both made from it, so they match. The steps are in `machine/steps.py`, the editing rules in `machine/rules.py`.

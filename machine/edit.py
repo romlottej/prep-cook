@@ -8,7 +8,7 @@ from .jobs import write_json
 @dataclass
 class Span: start: int; end: int                                  # a kept stretch of the job clock
 @dataclass
-class Cut: at: int; angle: str; reason: str; sure: float; zoom: float = 1.0
+class Cut: at: int; angle: str; reason: str; sure: float; zoom: float = 1.0; crop: float | None = None          # crop: fill the frame, with this spot of the picture width (0..1) in the middle
     # this angle from output frame `at` of the part
 @dataclass
 class Part: name: str; spans: list; cuts: list

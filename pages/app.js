@@ -17,7 +17,8 @@ const clock = t => t ? new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2
 let sayT; function say(t) { clearTimeout(sayT); $('#live').textContent = t; sayT = setTimeout(() => { $('#live').textContent = ''; }, 6000); }
 
 /* talking to the program */
-let J = null, M = null;
+let J = null, M = null, T = null;
+const styleOf = o => o.style === 'std' ? null : T.styles.find(s => s.id === o.style && s.numbers.pace);
 async function ask(method, path, data) {
   let r; try { r = await fetch((path.startsWith('/api/') ? '' : '/api/jobs') + path, { method, headers: { 'X-Token': KEY, 'Content-Type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) }); }
   catch { throw new Error('The program does not answer. Start it again, finished steps are kept.'); }
@@ -38,11 +39,11 @@ const item = (state, title, text) => ({ state, title, text });
 const V = {};
 const stateOf = j => j.cook.waiting ? 'Waiting for its turn' : j.cook.state === 'run' ? `${j.cook.name}, step ${j.cook.step + 1} of ${j.cook.of}` : j.cook.state === 'pause' ? 'Paused' : j.cook.state === 'error' ? 'Stopped with a problem' : ['cut off', 'stopped'].includes(j.cook.state) ? 'Not finished' : j.versions.length ? `Ready, version ${j.versions[0].n}` : j.files.length ? 'Collecting footage' : 'Empty';
 const pageOf = j => ['idle', 'done'].includes(j.cook.state) ? (j.versions.length ? 'package' : 'footage') : 'cooking';
-V.jobs = () => `<div class="split"><div><div class="intro"><h1>Load it in the evening, find the package in the morning</h1></div>
+V.jobs = () => `<div class="split"><div><div class="intro"><h1>Load it in the evening, find an editable draft in the morning</h1><p>It does the syncing, the camera changes and the pauses. The details and the creative work stay with you.</p></div>
   ${J.length ? `<ul class="jobs">${J.map(j => `<li><a href="${link(j, pageOf(j))}">${esc(j.name)}</a><span>${esc(stateOf(j))}</span><button class="x" data-do="deljob" data-id="${esc(j.id)}" aria-label="Remove ${esc(j.name)}">×</button></li>`).join('')}</ul>` : '<p>No jobs yet. Name the first one.</p>'}
   <form class="row" data-form="newjob" style="margin-top:28px"><div class="fld mid"><label for="jn">Name of the job</label><input type="text" id="jn" name="n" required maxlength="60" placeholder="Client, topic" autocomplete="off"></div>
   <button class="btn main">Create the job</button></form></div>
-  <aside class="side slip"><h2>What is in a package</h2>${listHTML([item('ok', 'Long parts', 'Cut, sound evened out.'),item('ok', 'A project for every version', 'Premiere or EDIUS, all cameras synced.'), item('ok', 'Morning report', 'The spots to check first.')])}</aside></div>`;
+  <aside class="side slip"><h2>What is in a package</h2>${listHTML([item('ok', 'Long parts', 'Cut, sound evened out.'), item('ok', 'Subtitles', 'A field for every line. Swear words can be bleeped.'),item('ok', 'A project to go on with', 'Premiere or EDIUS. Every cut and angle can be changed.'), item('ok', 'Morning report', 'The spots to check first.')])}</aside></div>`;
 
 V.footage = j => `<div class="intro"><h1>What did you shoot?</h1><p>Drop everything in. The program guesses what each file is, you correct it.</p></div>
   <div class="split"><div>
@@ -68,19 +69,26 @@ const radios = (name, L, now) => Object.entries(L).map(([k, [t, d]]) => `<label 
 V.order = j => { const o = j.order; return `<div class="intro"><h1>What should come out?</h1><p>Every question is asked here, before the start.</p></div>
   <div class="split"><form data-form="order" id="of">
     <fieldset class="set"><legend class="sr">Long videos</legend><h2>Long videos</h2><div class="fields"><div class="fld num"><label for="pa">Parts</label><input type="number" id="pa" name="parts" min="1" max="20" value="${o.parts}" inputmode="numeric"></div></div></fieldset>
+    ${T.styles.length ? `<fieldset class="set"><legend class="sr">Style</legend><h2>Style</h2><div class="fields"><div class="fld mid"><label for="st">Cut it like</label><select id="st" name="style"><option value="std">My choice below</option>${T.styles.map(s => `<option value="${esc(s.id)}"${s.id === o.style ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div></div></fieldset>` : ''}
     <fieldset class="set"><legend class="sr">Pauses in the talk</legend><h2>Pauses in the talk</h2><div class="fields"><div>${radios('pauses', PAUSES, o.pauses)}</div></div></fieldset>
     <fieldset class="set"><legend class="sr">Camera changes</legend><h2>Camera changes</h2><div class="fields"><div>${radios('pace', PACE, o.pace)}</div></div></fieldset>
     <fieldset class="set"><legend class="sr">Subtitles</legend><h2>Subtitles</h2><div class="fields">${M.installed ? `<div><label class="opt"><input type="checkbox" name="subs"${o.subs ? ' checked' : ''}><b>Write them from the speech</b><span>With the model “${esc(M.name)}”. You correct them afterwards.</span></label></div>
       <div class="fld mid"><label for="la">Spoken language</label><select id="la" name="lang">${Object.entries(LANG).map(([k, v]) => `<option value="${k}"${k === o.lang ? ' selected' : ''}>${v}</option>`).join('')}</select></div>` : '<p>You can type them or load an .srt file when the video is ready. To have them written from the speech, <a href="#/?models">add a speech model</a>.</p>'}</div></fieldset>
+    ${M.installed ? `<fieldset class="set"><legend class="sr">Shorts</legend><h2>Shorts</h2><div class="fields"><div class="row"><div class="fld num"><label for="sh">How many</label><input type="number" id="sh" name="shorts" min="0" max="20" value="${o.shorts}" inputmode="numeric"></div>
+      <div class="fld num" style="width:180px"><label for="le">Longest</label><select id="le" name="len">${[30, 60, 90].map(x => `<option value="${x}"${x === o.len ? ' selected' : ''}>${x} seconds</option>`).join('')}</select></div></div>
+      <label class="opt"><input type="checkbox" name="caps"${o.caps ? ' checked' : ''}><b>Captions in the picture</b><span>${M.writer !== 'none' && M.writers.length ? 'The moments are picked by a language model.' : 'The moments are picked by fixed rules. A language model picks better, see “AI models”.'}</span></label></div></fieldset>` : ''}
     <fieldset class="set"><legend class="sr">Project files</legend><h2>Project files</h2><div class="fields"><div>
       <label class="opt"><input type="checkbox" name="premiere"${o.premiere ? ' checked' : ''}><b>Premiere project</b></label>
       <label class="opt"><input type="checkbox" name="edius"${o.edius ? ' checked' : ''}><b>EDIUS project</b><span>Not tested in EDIUS yet.</span></label></div>
       ${j.versions.length ? '' : `<div class="fld mid"><label for="ou">Put the package</label><select id="ou" name="out"><option value="footage"${o.out === 'footage' ? ' selected' : ''}>Next to the footage</option><option value="jobs"${o.out === 'jobs' ? ' selected' : ''}>In the folder of the job</option></select></div>`}</div></fieldset>
   </form><aside class="side slip" aria-label="Your order"><h2>Your order</h2><div id="slip">${slip(j)}</div></aside></div>`; };
+const mins = m => m < 1 ? 'less than a minute' : many(Math.round(m), 'minute');
+const styleText = s => `A face stays ${s.numbers.pace.join(' to ')} seconds.${s.numbers.pauses ? ` Pauses over ${s.numbers.pauses[0]} seconds become ${s.numbers.pauses[1]}.` : ''}`;
 function slip(j) {
-  const o = j.order, b = blocked(j), proj = [o.premiere && 'Premiere', o.edius && 'EDIUS'].filter(Boolean), n = (j.versions[0]?.n || 0) + 1;
-  const L = [item('ok', o.parts === 1 ? '1 long video' : `${o.parts} long parts`, o.parts === 1 ? '' : 'Split in the pauses.'), item('ok', 'Pauses: ' + PAUSES[o.pauses][0].toLowerCase(), PAUSES[o.pauses][1]), item('ok', 'Cameras: ' + PACE[o.pace][0].toLowerCase(), PACE[o.pace][1]),
+  const o = j.order, st = styleOf(o), b = blocked(j), proj = [o.premiere && 'Premiere', o.edius && 'EDIUS'].filter(Boolean), n = (j.versions[0]?.n || 0) + 1;
+  const L = [item('ok', o.parts === 1 ? '1 long video' : `${o.parts} long parts`, o.parts === 1 ? '' : 'Split in the pauses.'), ...(st ? [item('ok', 'Style: ' + st.name, styleText(st) + ' This replaces your choice below.')] : []), ...(st?.numbers.pauses ? [] : [item('ok', 'Pauses: ' + PAUSES[o.pauses][0].toLowerCase(), PAUSES[o.pauses][1])]), ...(st ? [] : [item('ok', 'Cameras: ' + PACE[o.pace][0].toLowerCase(), PACE[o.pace][1])]),
     ...(o.subs ? [item('ok', 'Subtitles', `From the speech. Language: ${LANG[o.lang].toLowerCase()}.`)] : []),
+    ...(o.shorts ? [item('ok', many(o.shorts, 'short'), `Upright, up to ${o.len} seconds, ${o.caps ? 'with' : 'without'} captions.`)] : []),
     proj.length ? item('ok', proj.join(' and ') + ' project', 'All cameras lie synced under the cut.') : item('miss', 'project file', 'You get videos only, nobody can take over.'), ...b];
   return listHTML(L) + (b.length ? `<a class="btn" href="${link(j, 'footage')}">Fix it on the footage page</a>` : '') + `<button class="btn main" data-do="start"${b.length || running(j) ? ' disabled' : ''}>${n > 1 ? `Cook version ${n}` : 'Start cooking'}</button>`;
 }
@@ -101,16 +109,32 @@ V.package = j => { if (!j.versions.length) return `<div class="intro"><h1>No pac
   <div class="split report"><div>${j.versions.map((v, i) => `<section class="ver${i ? ' old' : ''}" aria-label="Version ${v.n}"><div><b>v${v.n}</b><p class="small muted">${i ? 'Kept, still opens' : 'Newest'}</p></div><div>
     <h3>${many(v.order.parts, 'part')}, pauses: ${PAUSES[v.order.pauses][0].toLowerCase()}, cameras: ${PACE[v.order.pace][0].toLowerCase()}</h3>
     <ul class="frames">${v.parts.map((p, k) => `<li><button class="frame" data-do="play" data-n="${v.n}" data-i="${k + 1}"><img src="${url(j, `versions/${v.n}/picture/${k + 1}`)}" alt="" width="480" height="270" loading="lazy"><b>${esc(p.name)}</b><span>${long(p.seconds)}, ${many(p.cuts, 'picture change')}</span></button></li>`).join('')}</ul>
+    ${v.shorts.length ? `<h3>${many(v.shorts.length, 'short')}</h3><ul class="frames tall">${v.shorts.map((s, k) => `<li><button class="frame" data-do="playshort" data-n="${v.n}" data-i="${k + 1}"><img src="${url(j, `versions/${v.n}/short_picture/${k + 1}`)}" alt="" width="270" height="480" loading="lazy"><b>${esc(s.title || s.name)}</b><span>${long(s.seconds)}${s.by === 'rules' ? ', picked by rules' : ''}</span></button></li>`).join('')}</ul>` : ''}
     ${v.final ? `<p class="small">${v.final === 'old' ? 'The subtitles were changed after the finished videos were made. Make them again.' : 'The videos with your subtitles and bleeps are in the folder “final”.'}</p>` : ''}
     <div class="acts"><button class="btn${i ? '' : ' main'}" data-do="take" data-n="${v.n}">Take over v${v.n}</button><a class="btn" href="${link(j, `subtitles/${v.n}/1`)}">Subtitles and bleeps</a></div></div></section>`).join('')}</div>
   <aside class="side"><section class="slip"><h2>Look here first</h2><ul>${top.look.map(x => { const k = top.parts.findIndex(p => p.name === x.part); const t = `<b>${esc(x.title)}</b><span>${esc([x.where, x.text].filter(Boolean).join('. '))}</span>`; return `<li class="${x.level === 'fail' ? 'stop' : 'ok'}">${k < 0 ? t : `<button class="jump" data-do="play" data-n="${top.n}" data-i="${k + 1}" data-at="${x.at}">${t}</button>`}</li>`; }).join('') || '<li><b>Nothing stood out</b><span>Watch it once anyway.</span></li>'}</ul></section>
   <div class="fld" style="margin-top:28px"><h2>Not right yet?</h2><p>Change the names, the parts, the pauses or the pace. Version ${top.n} stays as it is.</p><a class="btn" href="${link(j, 'order')}">Make version ${top.n + 1}</a></div></aside></div>`; };
 
-V.models = () => { const m = M, ready = m.installed && m.here; return `<div class="intro"><h1>AI models</h1><p>The program works without AI. Add a speech model and it writes the subtitles for you. It runs on this PC: nothing you shoot is uploaded.</p></div>
+V.models = () => { const m = M, ready = m.installed && m.here; return `<div class="intro"><h1>AI models</h1><p>The program works without AI. Add a speech model and it writes the subtitles for you and can make shorts. All models run on this PC: nothing you shoot is uploaded.</p></div>
   <div class="split"><form id="mf"><fieldset class="set"><legend class="sr">Speech model</legend><h2>Speech model</h2><div class="fields"><div>${Object.entries(EARS).map(([k, [t, d]]) => `<label class="opt"><input type="radio" name="ear" value="${k}"${k === m.ear ? ' checked' : ''}><b>${t}</b><span>${d}</span></label>`).join('')}</div>
-    <div class="fld path"><label for="ow">Name or folder of my own model</label><input type="text" id="ow" name="own" value="${esc(m.own)}" maxlength="300" autocomplete="off" spellcheck="false" placeholder="D:\\models\\my-whisper, or a name on Hugging Face"></div></div></fieldset></form>
+    <div class="fld path"><label for="ow">Name or folder of my own model</label><input type="text" id="ow" name="own" value="${esc(m.own)}" maxlength="300" autocomplete="off" spellcheck="false" placeholder="D:\\models\\my-whisper, or a name on Hugging Face"></div></div></fieldset>
+    <fieldset class="set"><legend class="sr">Language model</legend><h2>Language model</h2><div class="fields"><p>It reads the talk and picks the moments for the shorts. It comes from <b>Ollama</b>, a free program: install it, fetch any model with it, and it appears here. A bigger model picks better.</p>
+      <div class="fld mid"><label for="wr">Pick shorts with</label><select id="wr" name="writer"><option value="auto">${m.writers.length ? `The biggest one (${esc(m.writers[0])})` : 'The biggest one (none found yet)'}</option>${m.writers.map(w => `<option${w === m.writer ? ' selected' : ''}>${esc(w)}</option>`).join('')}<option value="none"${m.writer === 'none' ? ' selected' : ''}>Fixed rules, no language model</option></select></div></div></fieldset></form>
   <aside class="side slip" aria-label="This PC"><h2>This PC</h2>${listHTML([item('ok', m.memory + ' GB of memory', m.card ? 'An NVIDIA card was found, the model runs on it.' : m.installed ? 'No NVIDIA card was found. The processor does the work.' : 'The graphics card is checked after the add-on is installed.'), m.busy ? item('ok', m.busy, 'This can take minutes. You can go on working.') : item(ready ? 'ok' : 'miss', ready ? `“${m.name}” is ready` : `the model “${m.name}”`, ready ? 'Switch the subtitles on in the order.' : m.installed ? 'It has to be downloaded once.' : 'The add-on and the model are downloaded once. That needs the internet.'), ...(m.error ? [item('stop', 'That did not work', m.error)] : [])])}
     ${ready ? '' : `<button class="btn main" data-do="getmodel"${m.busy ? ' disabled' : ''}>${m.installed ? 'Download it' : 'Install it'}</button>`}</aside></div>`; };
+
+V.teach = () => `<div class="intro"><h1>Teach it with your own material</h1><p>Nothing is sent anywhere. What it learns stays on this PC.</p></div>
+  <section class="teach" aria-labelledby="t1"><header><h2 id="t1">How you cut</h2><p class="muted">Give it finished videos of a client or a show. It measures how long a shot stays and how long a pause may be, and cuts that way. Works without AI.</p></header><div>
+    ${T.styles.map(s => `<div class="style"><div class="acts"><h3>${esc(s.name)}</h3><button class="link" data-do="delstyle" data-id="${esc(s.id)}">Remove</button></div><p>${s.numbers.pace ? styleText(s) : 'Nothing measured yet.'} <span class="muted">${s.videos.length ? `From ${many(s.videos.length, 'video')}, ${mins(s.minutes)}.` : ''}${s.waiting ? ` Measuring, ${many(s.waiting, 'video')} left.` : ''}</span></p>${s.error ? `<p class="err">${esc(s.error)}</p>` : ''}
+      <form class="row" data-form="measure" data-id="${esc(s.id)}"><div class="fld path"><label for="p-${esc(s.id)}">Path of a finished video or a folder</label><input type="text" id="p-${esc(s.id)}" name="n" required autocomplete="off" spellcheck="false"></div><button class="btn">Measure</button></form></div>`).join('')}
+    <form data-form="style" class="row"><div class="fld mid"><label for="sn">New style: client or show</label><input type="text" id="sn" name="n" required maxlength="50" autocomplete="off"></div><button class="btn">Add the style</button></form></div></section>
+  <section class="teach" aria-labelledby="t2"><header><h2 id="t2">Names and words</h2><p class="muted">The speech model listens for these: people, places, brands. Up to about 60 words.</p></header><div>
+    <div class="fld"><label for="kn">With commas between them</label><textarea id="kn" maxlength="600" spellcheck="false">${esc(T.known)}</textarea></div>
+    ${T.suggested.length ? `<p>From your corrections, press to add:</p><div class="acts">${T.suggested.map(w => `<button class="btn" data-do="know" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>` : '<p class="muted small">Words you correct in the subtitles are offered here.</p>'}</div></section>
+  <section class="teach" aria-labelledby="t3"><header><h2 id="t3">Train a speech model</h2><p class="muted">Your corrected subtitles are pairs of voice and right text. That is what a model learns from.</p></header><div>
+    <ol class="how"><li>Correct subtitles. ${T.checked ? `${many(T.checked, 'part is', 'parts are')} corrected so far.` : 'No part is corrected yet.'} Correct the whole part: wrong lines teach mistakes.</li><li>Make the training folder: short sound files and a list with their text.</li><li>Train with it on a strong PC or with a training service. The README shows how. The program itself does not train.</li><li>Put the new model under <a href="#/?models">AI models, My own</a>.</li></ol>
+    <div class="acts"><button class="btn main" data-do="lesson"${T.checked && !T.busy ? '' : ' disabled'}>${T.busy ? 'Making it' : 'Make the training folder'}</button></div>
+    ${T.error ? `<p class="err">${esc(T.error)}</p>` : ''}${T.made ? `<p>${many(T.made.pairs, 'pair')}, ${mins(T.made.minutes)} of speech.</p><div class="tree"><b>${esc(T.made.folder)}</b></div>` : ''}<p class="muted small">Use only voices of people who agreed to it.</p></div></section>`;
 
 /* subtitles: E is what is open; its lines are [start, end, text], words between *stars* are bleeped */
 let E = null;
@@ -165,10 +189,10 @@ let job = null, page = 'jobs', sub = [], lastHash = null, lastHTML = '';
 function render() {
   if (!J) return;
   const [a = 'jobs', b, n, i] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  job = J.find(j => j.id === a) || null; page = a === '?models' ? 'models' : !job ? 'jobs' : b === 'subtitles' && job.versions.some(v => v.n === +n && v.parts[i - 1]) ? b : PAGES.includes(b) ? b : 'footage'; sub = [+n, +i];
+  job = J.find(j => j.id === a) || null; page = a === '?models' ? 'models' : a === '?teach' ? 'teach' : !job ? 'jobs' : b === 'subtitles' && job.versions.some(v => v.n === +n && v.parts[i - 1]) ? b : PAGES.includes(b) ? b : 'footage'; sub = [+n, +i];
   const act = document.activeElement?.id, typed = act && document.activeElement.matches('input[type=text]') ? document.activeElement.value : null, html = V[page](job);
   if (html !== lastHTML || lastHash !== location.hash) { $('#main').innerHTML = lastHTML = html; if (act && document.getElementById(act)) { const e = document.getElementById(act); if (typed !== null) e.value = typed; e.focus({ preventScroll: true }); } }
-  $('#nav-m').toggleAttribute('aria-current', page === 'models'); if (page === 'subtitles') openSubs(); else E = null;
+  for (const [k, p] of [['m', 'models'], ['t', 'teach']]) $('#nav-' + k).toggleAttribute('aria-current', page === p); if (page === 'subtitles') openSubs(); else E = null;
   const t = $('#track'); t.hidden = !job;
   if (job) { const d = { footage: job.files.length && !blocked(job).length, order: job.cook.state !== 'idle', cooking: job.cook.state === 'done', package: false };
     t.innerHTML = PAGES.map(p => `<a href="${link(job, p)}" class="${d[p] ? 'done' : ''}"${p === page || p === 'package' && page === 'subtitles' ? ' aria-current="step"' : ''}>${p[0].toUpperCase() + p.slice(1)}</a>`).join('');
@@ -179,6 +203,7 @@ function render() {
 async function poll() {
   if (J?.some(running)) try { const was = J.filter(running).map(j => j.id); J = await ask('GET', ''); for (const j of J) if (was.includes(j.id) && !running(j)) say(j.cook.state === 'done' ? `“${j.name}” is ready.` : `“${j.name}”: ${j.cook.message || 'stopped'}`); render(); } catch (e) { say(e.message); }
   if (M?.busy) try { const m = await ask('GET', '/api/models'), was = M.busy; M = m; if (was !== m.busy) { render(); if (!m.busy) say(m.error || 'The speech model is ready.'); } } catch (e) { say(e.message); }
+  if (T && (T.busy || T.styles.some(s => s.waiting))) try { T = await ask('GET', '/api/teach'); render(); } catch (e) { say(e.message); }
   setTimeout(poll, 1000);
 }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
@@ -194,6 +219,10 @@ const DO = {
   deljob(e) { const j = J.find(x => x.id === e.dataset.id); dialog(`<h2 id="dlg-t">Remove “${esc(j.name)}”?</h2><p>The job disappears from this list. Footage and packages beside it stay.</p><div class="acts"><button class="btn main" data-do="deljob2" data-id="${esc(j.id)}">Remove the job</button><button class="btn" data-do="close">Keep it</button></div>`); },
   async deljob2(e) { $('#dlg').close(); await ask('DELETE', '/' + encodeURIComponent(e.dataset.id)); J = J.filter(j => j.id !== e.dataset.id); render(); },
   async start() { await change('POST', '/start'); go(link(job, 'cooking')); },
+  playshort(e) { const v = job.versions.find(x => x.n === +e.dataset.n), s = v.shorts[e.dataset.i - 1]; dialog(`<h2 id="dlg-t">${esc(s.title || s.name)}</h2><p>${esc(s.why)}</p><video class="up" controls autoplay src="${url(job, `versions/${v.n}/short/${e.dataset.i}`)}"></video><div class="acts"><button class="btn" data-do="close">Close</button></div>`); },
+  delstyle(e) { const s = T.styles.find(x => x.id === e.dataset.id); dialog(`<h2 id="dlg-t">Remove “${esc(s.name)}”?</h2><p>What was measured is lost. The videos and finished versions stay.</p><div class="acts"><button class="btn main" data-do="delstyle2" data-id="${esc(s.id)}">Remove the style</button><button class="btn" data-do="close">Keep it</button></div>`); },
+  async delstyle2(e) { $('#dlg').close(); T = await ask('DELETE', '/api/styles/' + encodeURIComponent(e.dataset.id)); render(); },
+  async know(e) { T = await ask('PUT', '/api/teach', { words: [T.known, e.dataset.w].filter(Boolean).join(', ') }); render(); }, async lesson() { T = await ask('POST', '/api/teach/lesson'); render(); },
   async getmodel() { M = await ask('POST', '/api/models/get'); render(); },
   undo() { if (!E.undo.length) return; E.lines = JSON.parse(E.undo.pop()); E.typed = false; draw(); return save(true); },
   setstart() { const i = curLine(), t = $('#sv').currentTime; return edit(L => { if (t >= L[i][1]) L[i][1] = t + 1; L[i][0] = t; }); }, setend() { const i = curLine(), t = $('#sv').currentTime; if (t <= E.lines[i][0]) throw new Error('The line starts after this point.'); return edit(L => { L[i][1] = t; }); },
@@ -224,19 +253,22 @@ const safe = async f => { try { await f(); } catch (e) { if ($('#dlg').open) $('
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) safe(() => DO[b.dataset.do](b)); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target, n = String(new FormData(f).get('n') || '').trim(); if (!n) return;
   if (f.dataset.form === 'newjob') safe(async () => { const j = put(await ask('POST', '', { name: n })); go(link(j, 'footage')); });
+  if (f.dataset.form === 'style') safe(async () => { T = await ask('POST', '/api/styles', { name: n }); render(); });
+  if (f.dataset.form === 'measure') safe(async () => { T = await ask('POST', `/api/styles/${encodeURIComponent(f.dataset.id)}/videos`, { paths: [n] }); render(); $('#p-' + CSS.escape(f.dataset.id)).value = ''; });
   if (f.dataset.form === 'swap') safe(async () => { const to = $('#re').value, rx = new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), parts = job.versions.find(v => v.n === sub[0]).parts.length; let c = 0; const swap = L => { let k = 0; for (const l of L) l[2] = l[2].replace(rx, () => { k++; return to; }); c += k; return k; };
     if (E.lines.some(l => l[2].search(rx) >= 0)) await edit(swap); for (let i = 1; i <= parts; i++) if (i !== sub[1]) { const p = rest(sub[0], i), d = await ask('GET', p); if (swap(d.lines)) await ask('PUT', p, { lines: d.lines }); } say(c ? `Replaced ${c === 1 ? 'once' : c + ' times'}.` : 'Not found in the subtitles.'); });
   if (f.dataset.form === 'path') safe(async () => { await add([n]); $('#pt').value = ''; }); });
 document.addEventListener('change', e => { const t = e.target;
-  if (t.closest('#mf')) safe(async () => { const d = new FormData($('#mf')); if (t.name === 'own' && t.value.trim()) $('[name=ear][value=own]').checked = true; if (d.get('ear') === 'own' && !$('#ow').value.trim()) { $('#ow').focus(); return; } M = await ask('PUT', '/api/models', { ear: t.name === 'own' && t.value.trim() ? 'own' : d.get('ear'), own: d.get('own') }); render(); });
+  if (t.closest('#mf')) safe(async () => { const d = new FormData($('#mf')); if (t.name === 'own' && t.value.trim()) $('[name=ear][value=own]').checked = true; if (d.get('ear') === 'own' && !$('#ow').value.trim()) { $('#ow').focus(); return; } M = await ask('PUT', '/api/models', { ear: t.name === 'own' && t.value.trim() ? 'own' : d.get('ear'), own: d.get('own'), writer: d.get('writer') }); render(); });
+  else if (t.id === 'kn') safe(async () => { T = await ask('PUT', '/api/teach', { words: t.value }); render(); say('Saved.'); });
   else if (t.dataset.t) safe(async () => { const i = lineOf(t), s = secs(t.value); if (s === null) { t.value = tm(E.lines[i][t.dataset.t]); throw new Error('Write the time like 1:23.4'); } const l = E.lines[i]; await edit(() => { l[t.dataset.t] = s; if (l[1] <= l[0]) l[t.dataset.t === '0' ? 1 : 0] = t.dataset.t === '0' ? s + 1 : Math.max(0, s - 1); }); });
   else if (t.id === 'srt') safe(async () => { const L = srtLines(await t.files[0].text()); t.value = ''; if (!L.length) throw new Error('There are no subtitles in this file.'); await edit(X => { X.splice(0, X.length, ...L); }); say(`${many(L.length, 'line')} loaded.`); });
   else if (t.dataset.ch) safe(() => change('PATCH', '/files/' + t.dataset.id, { [t.dataset.ch]: t.value.trim() }));
-  else if (t.closest('#of')) safe(async () => { const d = new FormData($('#of')), o = { parts: Math.round(+d.get('parts')) || 1, pauses: d.get('pauses'), pace: d.get('pace'), premiere: d.has('premiere'), edius: d.has('edius') }; if (M.installed) Object.assign(o, { subs: d.has('subs'), lang: d.get('lang') }); if (d.get('out')) o.out = d.get('out');
-    put(await ask('PUT', at(job) + '/order', o)); job = J.find(j => j.id === job.id); $('#pa').value = job.order.parts; $('#slip').innerHTML = slip(job);}); });
+  else if (t.closest('#of')) safe(async () => { const d = new FormData($('#of')), o = { parts: Math.round(+d.get('parts')) || 1, pauses: d.get('pauses'), pace: d.get('pace'), premiere: d.has('premiere'), edius: d.has('edius') }; if (M.installed) Object.assign(o, { subs: d.has('subs'), lang: d.get('lang'), shorts: Math.round(+d.get('shorts')) || 0, len: +d.get('len'), caps: d.has('caps') }); if (d.get('style')) o.style = d.get('style'); if (d.get('out')) o.out = d.get('out');
+    put(await ask('PUT', at(job) + '/order', o)); job = J.find(j => j.id === job.id); $('#pa').value = job.order.parts; if ($('#sh')) $('#sh').value = job.order.shorts; $('#slip').innerHTML = slip(job);}); });
 const dz = e => page === 'footage' && e.dataTransfer?.types.includes('Files');
 document.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); if (dz(e)) $('#drop').classList.add('over'); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop')?.classList.remove('over'); });
 document.addEventListener('drop', e => { e.preventDefault(); $('#drop')?.classList.remove('over'); if (dz(e) && !window.pywebview) say('A browser hides where dropped files are. Paste the path instead, or use the program window.'); });
-addEventListener('hashchange', () => { if (E?.timer) save(true); render(); }); addEventListener('pagehide', () => { if (E?.timer) save(true); }); addEventListener('pywebviewready', () => { lastHTML = ''; render(); });
-safe(async () => { [J, M] = [await ask('GET', ''), await ask('GET', '/api/models')]; render(); poll(); });
+addEventListener('hashchange', () => { if (E?.timer) save(true); render(); if (page === 'teach') safe(async () => { T = await ask('GET', '/api/teach'); render(); }); if (page === 'models') safe(async () => { M = await ask('GET', '/api/models'); render(); }); }); addEventListener('pagehide', () => { if (E?.timer) save(true); }); addEventListener('pywebviewready', () => { lastHTML = ''; render(); });
+safe(async () => { [J, M, T] = [await ask('GET', ''), await ask('GET', '/api/models'), await ask('GET', '/api/teach')]; render(); poll(); });

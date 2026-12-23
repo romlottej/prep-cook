@@ -8,7 +8,7 @@ from . import media
 VIDEO = {'.mp4', '.mov', '.mxf', '.mts', '.m2ts', '.m4v', '.avi', '.mkv', '.lrf'}
 SOUND = {'.wav', '.mp3', '.aac', '.flac', '.m4a', '.aif', '.aiff'}
 PICTURE = {'.png', '.svg', '.psd', '.ai', '.jpg', '.jpeg'}
-ORDER = {'parts': 2, 'premiere': True, 'edius': False, 'out': 'footage', 'pauses': 'calm', 'pace': 'normal', 'subs': False, 'lang': 'auto', 'ear': 'auto', 'own': ''}
+ORDER = {'parts': 2, 'premiere': True, 'edius': False, 'out': 'footage', 'pauses': 'calm', 'pace': 'normal', 'subs': False, 'lang': 'auto', 'ear': 'auto', 'own': '', 'writer': 'auto', 'known': '', 'shorts': 0, 'len': 60, 'caps': True, 'style': 'std', 'numbers': {}}
 SURE = {'camera': r'cam|wide|total|close', 'sound': r'mic|lav|rec|zoom|guest|host|vend[eé]g', 'logo': 'logo'}
 
 @dataclass
