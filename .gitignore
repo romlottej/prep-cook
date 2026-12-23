@@ -5,3 +5,4 @@ __pycache__/
 *.partial
 prototype/*.txt
 private_names.txt
+models/

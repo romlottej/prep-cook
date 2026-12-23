@@ -8,7 +8,7 @@ from . import media
 VIDEO = {'.mp4', '.mov', '.mxf', '.mts', '.m2ts', '.m4v', '.avi', '.mkv', '.lrf'}
 SOUND = {'.wav', '.mp3', '.aac', '.flac', '.m4a', '.aif', '.aiff'}
 PICTURE = {'.png', '.svg', '.psd', '.ai', '.jpg', '.jpeg'}
-ORDER = {'style': 'std', 'ai': False, 'parts': 2, 'shorts': 0, 'len': 60, 'caps': False, 'lang': 'hu', 'premiere': True, 'edius': False, 'out': 'footage', 'pauses': 'calm', 'pace': 'normal'}
+ORDER = {'parts': 2, 'premiere': True, 'edius': False, 'out': 'footage', 'pauses': 'calm', 'pace': 'normal'}
 SURE = {'camera': r'cam|wide|total|close', 'sound': r'mic|lav|rec|zoom|guest|host|vend[eé]g', 'logo': 'logo'}
 
 @dataclass
@@ -135,7 +135,7 @@ def create(root, name):
 def many(n, one, more=None): return f'{n} {one if n == 1 else more or one + "s"}'
 
 def shopping(job):
-    ai = job.order['ai']; cam, snd, br = (len(job.of(k)) for k in ('camera', 'sound', 'broll')); L = []
+    cam, snd, br = (len(job.of(k)) for k in ('camera', 'sound', 'broll')); L = []
     if not cam: L.append(Item('stop', 'No camera file', 'Nothing can be made without at least one.'))
     else: L.append(Item('ok', many(cam, 'camera'), 'With one angle it can only cut in closer. That needs a sharp 4K picture.' if cam == 1 else 'Enough to switch between angles.'))
     L.append(Item('ok', many(snd, 'sound file'), 'One microphone per person gives the best camera switching.') if snd else Item('miss', 'separate sound', 'It will use the camera sound.'))

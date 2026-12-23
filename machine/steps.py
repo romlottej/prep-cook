@@ -34,7 +34,8 @@ def sync(c):
     save(c, 'sync', Edit(c.job.rate, c.job.size, [], angles, sounds))
 
 def voices(c):
-    e = load(c, 'sync'); t = listen.turns(e, c.job, c) if e.source_sound else []; c.progress(.6); write_json(c.work_dir / 'voices.json', {'turns': t, 'quiet': listen.quiet(e, c.job, c) if e.source_sound else []})
+    e = load(c, 'sync'); t = listen.turns(e, c.job, c) if e.source_sound else []
+    c.progress(.6); write_json(c.work_dir / 'voices.json', {'turns': t, 'quiet': listen.quiet(e, c.job, c) if e.source_sound else []})
 
 def parts(c):
     e = load(c, 'sync'); e.parts = rules.parts(e, c.job, *heard(c))
@@ -59,23 +60,30 @@ def videos(c):
 def projects(c):
     e = load(c, 'sound'); level = json.loads((c.work_dir / 'levels.json').read_text())
     for name in ('premiere', 'edius'):
-        if c.job.order[name]: xmeml.write(e, c.job, c.version_dir / f'{name}.xml', level)
+        if c.job.order[name]: xmeml.write(e, c.job, c.version_dir / f'{name}.xml', level, extra(c, 'for_project'))
 
-def self_check(c): write_json(c.work_dir / 'findings.json', [vars(f) for f in check.version(c.version_dir, load(c, 'sound'), c.job, c)])
+def extra(c, what):
+    return []
 
-def report(c): package.finish(c.version_dir, [check.Finding(**f) for f in json.loads((c.work_dir / 'findings.json').read_text())], load(c, 'sound'), c.r.problems, c.job)
+def self_check(c): write_json(c.work_dir / 'findings.json', [vars(f) for f in [*check.version(c.version_dir, load(c, 'sound'), c.job, c), *extra(c, 'look_again')]])
 
-def pick(*keys): return lambda job: [job.order[k] for k in keys]
+def report(c): package.finish(c.version_dir, [check.Finding(**f) for f in json.loads((c.work_dir / 'findings.json').read_text())], load(c, 'sound'), c.r.problems, c.job, extra(c, 'listed'))
+
+def pick(*keys): return lambda job: [job.order.get(k) for k in keys]
+WHO = pick()
 STEPS = [
     Step('Check files', 'Reads every file', check_files, footage),
     Step('Sync', 'Lines up cameras and sound, corrects clocks that drift', sync),
-    Step('Who speaks', 'Marks each voice and every pause', voices),
-    Step('Parts', 'Splits the talk in its pauses and shortens long ones', parts, pick('parts', 'pauses')),
-    Step('Pictures', 'Switches cameras by who speaks', pictures, pick('pace')),
+    Step('Who speaks', 'Marks each voice and every pause', voices, WHO),
+    Step('Parts', 'Splits the talk in its pauses and shortens long ones', parts, pick('parts', 'pauses', 'numbers')),
+    Step('Pictures', 'Switches cameras by who speaks', pictures, pick('pace', 'numbers')),
     Step('Sound', 'Evens out the voices and turns closed microphones down', sound),
     Step('Videos', 'Makes the finished videos', videos),
     Step('Projects', 'Writes the project files', projects, pick('premiere', 'edius')),
     Step('Self-check', 'Looks for missing files, black pictures, silence and wrong lengths', self_check),
     Step('Report', 'Writes down where to look first', report),
 ]
-REUSE = ('sync', 'voices')                                                   # a new version starts from these when the footage is the same
+REUSE, MARKS = ('sync', 'voices'), ('check_files', 'sync', 'who_speaks')                                                   # a new version starts from these when the footage is the same
+
+def plan(job):
+    return STEPS

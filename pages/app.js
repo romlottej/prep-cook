@@ -40,7 +40,7 @@ V.jobs = () => `<div class="split"><div><div class="intro"><h1>Load it in the ev
   ${J.length ? `<ul class="jobs">${J.map(j => `<li><a href="${link(j, pageOf(j))}">${esc(j.name)}</a><span>${esc(stateOf(j))}</span><button class="x" data-do="deljob" data-id="${esc(j.id)}" aria-label="Remove ${esc(j.name)}">×</button></li>`).join('')}</ul>` : '<p>No jobs yet. Name the first one.</p>'}
   <form class="row" data-form="newjob" style="margin-top:28px"><div class="fld mid"><label for="jn">Name of the job</label><input type="text" id="jn" name="n" required maxlength="60" placeholder="Client, topic" autocomplete="off"></div>
   <button class="btn main">Create the job</button></form></div>
-  <aside class="side slip"><h2>What is in a package</h2>${listHTML([item('ok', 'Long parts', 'Cut, sound evened out.'), item('ok', 'A project for every version', 'Premiere or EDIUS, all cameras synced.'), item('ok', 'Morning report', 'The spots to check first.')])}</aside></div>`;
+  <aside class="side slip"><h2>What is in a package</h2>${listHTML([item('ok', 'Long parts', 'Cut, sound evened out.'),item('ok', 'A project for every version', 'Premiere or EDIUS, all cameras synced.'), item('ok', 'Morning report', 'The spots to check first.')])}${''}</aside></div>`;
 
 V.footage = j => `<div class="intro"><h1>What did you shoot?</h1><p>Drop everything in. The program guesses what each file is, you correct it.</p></div>
   <div class="split"><div>
@@ -64,8 +64,9 @@ function fileRow(f) {
 
 const radios = (name, L, now) => Object.entries(L).map(([k, [t, d]]) => `<label class="opt"><input type="radio" name="${name}" value="${k}"${k === now ? ' checked' : ''}><b>${t}</b><span>${d}</span></label>`).join('');
 V.order = j => { const o = j.order; return `<div class="intro"><h1>What should come out?</h1><p>Every question is asked here, before the start.</p></div>
-  <div class="split"><form data-form="order" id="of">
+  <div class="split"><form data-form="order" id="of">${''}
     <fieldset class="set"><legend class="sr">Long videos</legend><h2>Long videos</h2><div class="fields"><div class="fld num"><label for="pa">Parts</label><input type="number" id="pa" name="parts" min="1" max="20" value="${o.parts}" inputmode="numeric"></div></div></fieldset>
+    ${''}
     <fieldset class="set"><legend class="sr">Pauses in the talk</legend><h2>Pauses in the talk</h2><div class="fields"><div>${radios('pauses', PAUSES, o.pauses)}</div></div></fieldset>
     <fieldset class="set"><legend class="sr">Camera changes</legend><h2>Camera changes</h2><div class="fields"><div>${radios('pace', PACE, o.pace)}</div></div></fieldset>
     <fieldset class="set"><legend class="sr">Project files</legend><h2>Project files</h2><div class="fields"><div>
@@ -75,7 +76,7 @@ V.order = j => { const o = j.order; return `<div class="intro"><h1>What should c
   </form><aside class="side slip" aria-label="Your order"><h2>Your order</h2><div id="slip">${slip(j)}</div></aside></div>`; };
 function slip(j) {
   const o = j.order, b = blocked(j), proj = [o.premiere && 'Premiere', o.edius && 'EDIUS'].filter(Boolean), n = (j.versions[0]?.n || 0) + 1;
-  const L = [item('ok', o.parts === 1 ? '1 long video' : `${o.parts} long parts`, o.parts === 1 ? '' : 'Split in the pauses.'), item('ok', 'Pauses: ' + PAUSES[o.pauses][0].toLowerCase(), PAUSES[o.pauses][1]), item('ok', 'Cameras: ' + PACE[o.pace][0].toLowerCase(), PACE[o.pace][1]),
+  const L = [item('ok', o.parts === 1 ? '1 long video' : `${o.parts} long parts`, o.parts === 1 ? '' : 'Split in the pauses.'), ...([item('ok', 'Pauses: ' + PAUSES[o.pauses][0].toLowerCase(), PAUSES[o.pauses][1])]), ...([item('ok', 'Cameras: ' + PACE[o.pace][0].toLowerCase(), PACE[o.pace][1])]),
     proj.length ? item('ok', proj.join(' and ') + ' project', 'All cameras lie synced under the cut.') : item('miss', 'project file', 'You get videos only, nobody can take over.'), ...b];
   return listHTML(L) + (b.length ? `<a class="btn" href="${link(j, 'footage')}">Fix it on the footage page</a>` : '') + `<button class="btn main" data-do="start"${b.length || running(j) ? ' disabled' : ''}>${n > 1 ? `Cook version ${n}` : 'Start cooking'}</button>`;
 }
@@ -96,6 +97,7 @@ V.package = j => { if (!j.versions.length) return `<div class="intro"><h1>No pac
   <div class="split report"><div>${j.versions.map((v, i) => `<section class="ver${i ? ' old' : ''}" aria-label="Version ${v.n}"><div><b>v${v.n}</b><p class="small muted">${i ? 'Kept, still opens' : 'Newest'}</p></div><div>
     <h3>${many(v.order.parts, 'part')}, pauses: ${PAUSES[v.order.pauses][0].toLowerCase()}, cameras: ${PACE[v.order.pace][0].toLowerCase()}</h3>
     <ul class="frames">${v.parts.map((p, k) => `<li><button class="frame" data-do="play" data-n="${v.n}" data-i="${k + 1}"><img src="${url(j, `versions/${v.n}/picture/${k + 1}`)}" alt="" width="480" height="270" loading="lazy"><b>${esc(p.name)}</b><span>${long(p.seconds)}, ${many(p.cuts, 'picture change')}</span></button></li>`).join('')}</ul>
+    ${''}
     <div class="acts"><button class="btn${i ? '' : ' main'}" data-do="take" data-n="${v.n}">Take over v${v.n}</button></div></div></section>`).join('')}</div>
   <aside class="side"><section class="slip"><h2>Look here first</h2><ul>${top.look.map(x => { const k = top.parts.findIndex(p => p.name === x.part); const t = `<b>${esc(x.title)}</b><span>${esc([x.where, x.text].filter(Boolean).join('. '))}</span>`; return `<li class="${x.level === 'fail' ? 'stop' : 'ok'}">${k < 0 ? t : `<button class="jump" data-do="play" data-n="${top.n}" data-i="${k + 1}" data-at="${x.at}">${t}</button>`}</li>`; }).join('') || '<li><b>Nothing stood out</b><span>Watch it once anyway.</span></li>'}</ul></section>
   <div class="fld" style="margin-top:28px"><h2>Not right yet?</h2><p>Change the names, the parts, the pauses or the pace. Version ${top.n} stays as it is.</p><a class="btn" href="${link(j, 'order')}">Make version ${top.n + 1}</a></div></aside></div>`; };
@@ -152,10 +154,10 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
 document.addEventListener('change', e => { const t = e.target;
   if (t.dataset.ch) safe(() => change('PATCH', '/files/' + t.dataset.id, { [t.dataset.ch]: t.value.trim() }));
   else if (t.closest('#of')) safe(async () => { const d = new FormData($('#of')), o = { parts: Math.round(+d.get('parts')) || 1, pauses: d.get('pauses'), pace: d.get('pace'), premiere: d.has('premiere'), edius: d.has('edius') }; if (d.get('out')) o.out = d.get('out');
-    put(await ask('PUT', at(job) + '/order', o)); job = J.find(j => j.id === job.id); $('#pa').value = job.order.parts; $('#slip').innerHTML = slip(job); }); });
+    put(await ask('PUT', at(job) + '/order', o)); job = J.find(j => j.id === job.id); $('#pa').value = job.order.parts; $('#slip').innerHTML = slip(job);}); });
 const dz = e => page === 'footage' && e.dataTransfer?.types.includes('Files');
 document.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); if (dz(e)) $('#drop').classList.add('over'); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop')?.classList.remove('over'); });
 document.addEventListener('drop', e => { e.preventDefault(); $('#drop')?.classList.remove('over'); if (dz(e) && !window.pywebview) say('A browser hides where dropped files are. Paste the path instead, or use the program window.'); });
 addEventListener('hashchange', render); addEventListener('pywebviewready', () => { lastHTML = ''; render(); });
-safe(async () => { J = await ask('GET', ''); render(); poll(); });
+safe(async () => { J = await ask('GET', '');render(); poll(); });

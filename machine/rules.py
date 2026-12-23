@@ -19,7 +19,7 @@ def covered(e, job):
     return out
 
 def parts(e, job, turns, quiet):
-    r = fps(e); cover = covered(e, job); lo, hi = cover[0][0], cover[-1][1]; cut = PAUSES[job.order['pauses']]; gone = [(a[1], b[0]) for a, b in zip(cover, cover[1:])]
+    r = fps(e); cover = covered(e, job); lo, hi = cover[0][0], cover[-1][1]; cut = job.order.get('numbers', {}).get('pauses') or PAUSES[job.order['pauses']]; gone = [(a[1], b[0]) for a, b in zip(cover, cover[1:])]
     if cut:
         for a, b in quiet:
             if a <= lo + r / 4: gone.append((lo, b - round(.5 * r))); continue
@@ -73,7 +73,7 @@ def main_line(turns, r):
     return sorted(out, key=lambda o: o[0])
 
 def pictures(e, job, turns, quiet, problem):
-    r = fps(e); who, wide, guessed = cast(e, job, turns, problem); cams = [a.file_id for a in e.angles]; line = main_line(turns, r); lo, hi = PACE[job.order['pace']]
+    r = fps(e); who, wide, guessed = cast(e, job, turns, problem); cams = [a.file_id for a in e.angles]; line = main_line(turns, r); lo, hi = job.order.get('numbers', {}).get('pace') or PACE[job.order['pace']]
     if not turns and len(cams) > 1: problem('Nobody could be told apart', 'The cameras change by time, not by who speaks. One microphone per person fixes this.')
     limits = {a.file_id: edit.bounds(e, job, a) for a in e.angles}
     for n, p in enumerate(e.parts):
@@ -142,6 +142,7 @@ def near(joins, f, r, end):
 
 def gains(e, turns):
     """opens a microphone just before its person speaks"""
+    if len(e.source_sound) < 2: e.gains = []; return                      # one microphone stays open for everybody
     lead = round(fps(e) / 8); marks = sorted({max(0, a - lead) for a, b, _ in turns} | {b for a, b, _ in turns}); out = []
     for t in marks:
         on = {p for a, b, p in turns if a - lead <= t < b}

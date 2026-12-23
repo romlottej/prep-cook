@@ -3,7 +3,7 @@ import subprocess, sys, tempfile
 from fractions import Fraction
 from pathlib import Path
 import numpy as np, pytest
-sys.path.insert(0, str(Path(__file__).parents[1]))
+sys.path[:0] = [str(Path(__file__).parents[1]), str(Path(__file__).parent), str(Path(__file__).parent / 'ai')]
 BITS = 18   # 14 bits frame number, 4 bits camera
 
 def picture(frame, cam, w, h, white=False):

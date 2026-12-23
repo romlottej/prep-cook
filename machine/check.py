@@ -15,7 +15,7 @@ def scan(path, ctx=None):
 
 def video(dir, i): return dir / 'parts' / f'part_{i + 1:02d}.mp4'
 
-def version(dir, e, job, ctx=None):
+def version(dir, e, job, ctx=None, video=video):
     out = []
     for i, p in enumerate(e.parts):
         f = video(dir, i); want = edit.length(p)
@@ -25,6 +25,6 @@ def version(dir, e, job, ctx=None):
         black, silence = scan(f, ctx)
         out += [Finding('look', p.name, a, f'The picture is black for {d:.0f} seconds') for a, d in black] + [Finding('look', p.name, a, f'There is no sound for {d:.0f} seconds') for a, d in silence]
         if ctx: ctx.progress((i + 1) / len(e.parts))
-    for x in ('premiere.xml', 'edius.xml'):
+    for x in ('premiere.xml', 'edius.xml') if video is globals()['video'] else ():
         if (dir / x).exists(): out += [Finding('fail', x, 0, t) for t in xmeml.validate(dir / x)]
     return out

@@ -1,5 +1,5 @@
 """The pages talk to this. It listens on this PC only, and every request needs the key made at program start."""
-import json, re, secrets, shutil, threading
+import json, re, secrets, shutil, threading, time
 from pathlib import Path
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
@@ -24,14 +24,16 @@ def make(root, token):
         if id in live and live[id].state in ('run', 'pause'): raise HTTPException(409, 'The job is running. Stop it first.')
         return j
     def cook(j):
-        idle = dict(state='idle', step=0, of=len(steps.STEPS), name='', text='', progress=0, problems=[], message='', started=None, finished=None, version='', waiting=False)
-        names = [dict(name=s.name, text=s.text) for s in steps.STEPS]
+        idle = dict(state='idle', step=0, of=len(steps.plan(j)), name='', text='', progress=0, problems=[], message='', started=None, finished=None, version='', waiting=False)
+        names = [dict(name=s.name, text=s.text) for s in steps.plan(j)]
         if j.dir.name in live: return live[j.dir.name].status() | {'steps': names}
         w = sorted((j.dir / 'work').glob('v*/state.json'), key=lambda p: int(p.parent.name[1:]))
         if not w: return idle | {'steps': names}
         try: s = json.loads(w[-1].read_text(encoding='utf-8'))
         except (OSError, ValueError): return idle | {'steps': names}
         return idle | s | {'steps': names, 'waiting': False} | ({'state': 'cut off'} if s['state'] in ('run', 'pause') else {})
+    def extra(j):
+        return []
     def show(j):
         vs, c = [], cook(j)
         for v in package.versions(j):
@@ -39,7 +41,7 @@ def make(root, token):
             try: r = json.loads((d / 'report.json').read_text(encoding='utf-8'))
             except (OSError, ValueError): continue                                       # not finished
             vs.append(dict(n=v['n'], note=v['note'], order=v['order'], made=v['made'], folder=str(d), look=r['look'], parts=r['parts'], projects=[x for x in ('premiere.xml', 'edius.xml') if (d / x).exists()]))
-        return dict(id=j.dir.name, name=j.name, order=j.order, cook=c, versions=vs, shopping=[vars(i) for i in jobs.shopping(j)],
+        return dict(id=j.dir.name, name=j.name, order=j.order, cook=c, versions=vs, shopping=[vars(i) for i in jobs.shopping(j) + extra(j)],
                     files=[dict(id=f.id, name=f.name, more=len(f.paths) - 1, size=f.size, kind=f.kind, label=f.label, sure=f.sure, accepted=f.accepted, error=f.error, seconds=float(sum(m.seconds for m in f.media))) for f in j.files])
 
     @app.get('/', response_class=HTMLResponse, **api)
@@ -55,7 +57,8 @@ def make(root, token):
     @app.post('/api/jobs', **api)
     def create(name: str = Body(embed=True, min_length=1, max_length=60)):
         if not name.strip(): raise HTTPException(400, 'Give the job a name.')
-        return show(jobs.create(root, name))
+        j = jobs.create(root, name)
+        return show(j)
     @app.get('/api/jobs/{id}', **api)
     def one(id: str): return show(load(id))
     @app.delete('/api/jobs/{id}', **api)
@@ -106,14 +109,14 @@ def make(root, token):
             d = package.new_version(j); old = j.dir / 'work' / f'v{int(d.name[1:]) - 1}'; w = j.dir / 'work' / d.name; w.mkdir(parents=True, exist_ok=True)
             for n in steps.REUSE:
                 for p in ([old / f'{n}.json', *old.glob('*.done.json')] if (old / f'{n}.json').exists() else []):
-                    if p.name.split('.')[0] in ('sync', 'voices', 'check_files', 'who_speaks'): shutil.copy(p, w / p.name)
-            live[id] = Runner(j, steps.STEPS, d.name, turn=turn); live[id].start(); return show(j)
+                    if p.name.split('.')[0] in (*steps.REUSE, *steps.MARKS): shutil.copy(p, w / p.name)
+            live[id] = Runner(j, steps.plan(j), d.name, turn=turn); live[id].start(); return show(j)
     def running(id):
         load(id)
         if id not in live:
             j = jobs.Job.load(root / id); s = cook(j)
             if not s['version']: raise HTTPException(409, 'Nothing is running.')
-            j.order = next((v['order'] for v in package.versions(j) if f"v{v['n']}" == s['version']), j.order); live[id] = Runner(j, steps.STEPS, s['version'], turn=turn); live[id].state = 'stopped'
+            j.order = next((v['order'] for v in package.versions(j) if f"v{v['n']}" == s['version']), j.order); live[id] = Runner(j, steps.plan(j), s['version'], turn=turn); live[id].state = 'stopped'
         return live[id]
     @app.post('/api/jobs/{id}/{what}', **api)
     def control(id: str, what: str):
