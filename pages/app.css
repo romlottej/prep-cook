@@ -203,6 +203,14 @@ video.up { width: auto; max-width: 100%; height: min(64dvh, 720px); aspect-ratio
 
 .pick { margin: 16px 0; } .pick li:first-child { border-top: 0; }
 
+/* crops */
+.crops { display: grid; gap: 28px; margin-top: 24px; } .crops li { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; align-items: start; } .crops .none { display: block; color: var(--muted); }
+.pic { position: relative; overflow: hidden; cursor: ew-resize; touch-action: pan-y; } .pic img { display: block; width: 100%; height: auto; }
+.pic i { position: absolute; left: calc(var(--l) * 100%); top: calc(var(--t) * 100%); width: calc(var(--w) * 100%); height: calc(var(--h) * 100%); outline: 3px solid var(--now); outline-offset: -3px; box-shadow: 0 0 0 4000px rgb(0 0 0 / .62); }
+.crops input[type=range] { width: 100%; min-height: 44px; } .crops .warn { color: var(--now); } .crops .fld b { color: var(--strong); }
+[aria-pressed=true] { background: var(--slip); color: var(--slip-text); }
+@media (max-width: 700px) { .crops li { grid-template-columns: minmax(0, 1fr); } }
+
 /* teach it */
 .teach { display: grid; grid-template-columns: 300px minmax(0, 760px); gap: 6px 28px; padding: 26px 0; border-top: 1px solid var(--line); }
 .teach > div { display: grid; gap: 18px; align-content: start; } .teach header { display: grid; gap: 8px; align-content: start; }

@@ -1,13 +1,13 @@
 """The pages talk to this. It listens on this PC only, and every request needs the key made at program start."""
-import json, re, secrets, shutil, threading, time
+import json, re, secrets, shutil, subprocess, threading, time
 from pathlib import Path
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from . import brand, jobs, media, models, package, steps, style, subs, teach
+from . import brand, jobs, media, models, package, shorts, steps, style, subs, teach
 from .runner import Runner
 PAGES = Path(__file__).parents[1] / 'pages'
-LIMITS = {'parts': range(1, 21), 'pauses': ('keep', 'calm', 'tight'), 'pace': ('calm', 'normal', 'lively'), 'premiere': (True, False), 'edius': (True, False), 'out': ('footage', 'jobs'), 'shorts': range(0, 21), 'len': (30, 60, 90), 'caps': (True, False), 'subs': (True, False), 'lang': ('auto', 'hu', 'en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'pl', 'cs', 'sk', 'ro', 'hr', 'sr', 'uk')}
+LIMITS = {'parts': range(1, 21), 'pauses': ('keep', 'calm', 'tight'), 'pace': ('calm', 'normal', 'lively'), 'premiere': (True, False), 'edius': (True, False), 'out': ('footage', 'jobs'), 'shorts': range(0, 21), 'upright': (True, False), 'len': (30, 60, 90), 'caps': (True, False), 'subs': (True, False), 'lang': ('auto', 'hu', 'en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'pl', 'cs', 'sk', 'ro', 'hr', 'sr', 'uk')}
 
 def make(root, token):
     root = Path(root); root.mkdir(parents=True, exist_ok=True); app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None); live, turn, lock = {}, threading.Lock(), threading.RLock()
@@ -39,7 +39,7 @@ def make(root, token):
     def final(j, d):
         """'' = not made, 'old' = the subtitles were changed since"""
         made = [p.stat().st_mtime for p in (d / 'final').glob('*.mp4') if '.partial' not in p.name]; texts = [p.stat().st_mtime for p in (j.dir / 'work' / d.name).glob('subtitles_*.json')]
-        return '' if not made else 'old' if texts and max(texts) > min(made) else 'ready'
+        return '' if not made else 'old' if texts and max(texts) > min(made) or any((j.dir / 'work' / d.name).glob('cropped_*')) else 'ready'
     def show(j):
         vs, c = [], cook(j)
         for v in package.versions(j):
@@ -113,7 +113,7 @@ def make(root, token):
         with lock:
             j = edit(id); stop = [i for i in jobs.shopping(j) if i.state == 'stop']
             if stop: raise HTTPException(409, f'{stop[0].title}. {stop[0].text}')
-            if (j.order['subs'] or j.order['shorts']) and not models.installed(): raise HTTPException(409, 'There is no speech model yet. Add one under “AI models”, or switch the subtitles and shorts off.')
+            if (j.order['subs'] or shorts.wanted(j.order)) and not models.installed(): raise HTTPException(409, 'There is no speech model yet. Add one under “AI models”, or switch the subtitles and shorts off.')
             s = style.load(root, j.order['style']); j.order |= models.settings(root) | {'numbers': s['numbers'] if s else {}}; j.save(); d = package.new_version(j); old = j.dir / 'work' / f'v{int(d.name[1:]) - 1}'; w = j.dir / 'work' / d.name; w.mkdir(parents=True, exist_ok=True)
             for n in steps.REUSE:
                 for p in ([old / f'{n}.json', *old.glob('*.done.json')] if (old / f'{n}.json').exists() else []):
@@ -159,6 +159,25 @@ def make(root, token):
     def all_right(id: str, n: int, i: int, on: bool = Body(embed=True)): w, d = subtitles_of(id, n, i); teach.mark(w, i, 'checked', on); return told(w, d, i, subs.load(w, i))
     @app.get('/api/jobs/{id}/versions/{n}/clean/{i}', **api)
     def clean(id: str, n: int, i: int): return send(subs.source(root / id / 'work' / f'v{n}', folder(id, n), subs.SHORT + i), 'video/mp4')
+    def shot_of(id, n, i, k=0):
+        folder(id, n); w = root / id / 'work' / f'v{n}'
+        try: d = shorts.shots(w, i - subs.SHORT - 1, load(id)) if i > subs.SHORT else None
+        except (OSError, IndexError): d = None
+        if not d or not 0 <= k < len(d['shots']): raise HTTPException(404, 'This upright video does not exist.')
+        return w, d
+    @app.get('/api/jobs/{id}/versions/{n}/crops/{i}', **api)
+    def crops(id: str, n: int, i: int): return shot_of(id, n, i)[1]
+    @app.put('/api/jobs/{id}/versions/{n}/crops/{i}/{k}', **api)
+    def move_crop(id: str, n: int, i: int, k: int, x: float = Body(ge=0, le=1), same: bool = Body(False)):
+        with lock: edit(id); w, _ = shot_of(id, n, i, k); shorts.move(w, i - subs.SHORT - 1, k, x, same); return shot_of(id, n, i)[1]
+    @app.get('/api/jobs/{id}/versions/{n}/crop_picture/{i}/{k}', **api)
+    def crop_picture(id: str, n: int, i: int, k: int):
+        w, _ = shot_of(id, n, i, k); p = w / 'crops' / f'{i}_{k}.jpg'
+        if not p.is_file():
+            path, at = shorts.still(w, i - subs.SHORT - 1, k, load(id)); p.parent.mkdir(exist_ok=True); tmp = p.with_name(f'{p.stem}.{secrets.token_hex(4)}.partial.jpg')
+            subprocess.run([media.tool('ffmpeg'), '-v', 'error', '-y', '-ss', f'{at:.3f}', '-i', str(path), '-frames:v', '1', '-vf', 'scale=640:-2,setsar=1', str(tmp)], stdin=subprocess.DEVNULL, capture_output=True, **media.FLAGS)
+            if tmp.is_file(): tmp.replace(p)
+        return send(p, 'image/jpeg')
     @app.post('/api/jobs/{id}/versions/{n}/finish', **api)
     def finish(id: str, n: int, burn: bool = Body(embed=True)):
         with lock: j = edit(id); d = folder(id, n); j.order = next(v['order'] for v in package.versions(j) if v['n'] == n); live[id] = Runner(j, steps.finishing(burn), d.name, turn=turn); live[id].start(); return show(j)

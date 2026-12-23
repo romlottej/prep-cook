@@ -8,7 +8,9 @@ from .jobs import write_json
 @dataclass
 class Span: start: int; end: int                                  # a kept stretch of the job clock
 @dataclass
-class Cut: at: int; angle: str; reason: str; sure: float; zoom: float = 1.0; crop: float | None = None          # crop: fill the frame, with this spot of the picture width (0..1) in the middle
+class Cut:
+    at: int; angle: str; reason: str; sure: float; zoom: float = 1.0; crop: float | list | None = None          # crop: fill the frame, with this spot of the picture width (0..1) in the middle, or [[seconds from the cut, x, y, zoom], ...]
+    check: str = ''; people: list = field(default_factory=list); group: int = -1      # upright only: why a person should look at the crop, x of everybody seen, the same number = the same standing camera
     # this angle from output frame `at` of the part
 @dataclass
 class Part: name: str; spans: list; cuts: list
@@ -37,6 +39,13 @@ class Edit:
 class Piece: at: int; path: Path; start: int; length: int; index: int = 0     # start = frame in the file, counted in the job's rate
 
 CLOSED = .18                                                    # a closed microphone is turned down 15 dB, not muted
+
+def keys(crop): return crop if isinstance(crop, list) else [[0.0, crop, .5, 1.0]]
+def spot(crop, t):
+    """(x, y, zoom) of a crop, t seconds after the cut"""
+    K = keys(crop); b = next((i for i, k in enumerate(K) if k[0] > t), len(K))
+    if b in (0, len(K)): return tuple(K[min(b, len(K) - 1)][1:])
+    p, q = K[b - 1], K[b]; f = (t - p[0]) / (q[0] - p[0]); return tuple(u + (v - u) * f for u, v in zip(p[1:], q[1:]))
 
 def length(part): return sum(s.end - s.start for s in part.spans)
 

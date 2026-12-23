@@ -52,7 +52,7 @@ def probe(path):
         true = (snap(base) if vfr else snap(avg or base)) or min(RATES, key=lambda r: abs(r - (avg or base)))
         hdr = v.get('color_transfer') in ('arib-std-b67', 'smpte2084')
         length = Fraction(v.get('duration') or total)
-        frames = int(v['nb_frames']) if not vfr and v.get('nb_frames') else round(length * true)
+        frames = min(int(v['nb_frames']), round(length * true)) if not vfr and v.get('nb_frames') else round(length * true)              # a file cut without re-encoding also counts the pictures before its start
         rate, w, h = (true.numerator, true.denominator), v['width'], v['height']
         turn = next((x['rotation'] for x in v.get('side_data_list', []) if 'rotation' in x), 0)
         if abs(int(turn)) % 180 == 90: w, h = h, w

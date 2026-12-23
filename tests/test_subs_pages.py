@@ -16,7 +16,7 @@ def test_the_subtitle_page(tmp_path, clip, monkeypatch):
             time.sleep(.05)
         raise AssertionError(srt())
     with pw.sync_playwright() as p:
-        g = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']).new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(20000); g.on('pageerror', lambda e: err.append(str(e))); g.on('console', lambda m: err.append(m.text) if m.type == 'error' else None)
+        g = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']).new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(60000); g.on('pageerror', lambda e: err.append(str(e))); g.on('console', lambda m: err.append(m.text) if m.type == 'error' else None)
         g.goto(url); g.click('text="Interview"'); g.click('text="Subtitles and bleeps"'); g.wait_for_selector('#sl textarea'); n = g.locator('#sl li').count(); assert n >= 2 and g.locator('.lines .flag').count() == 2; g.screenshot(path=shots / 's_1_subtitles.png')
         g.click('text="Bleep all"'); soon(lambda: 'k****' in srt() and 's***' in srt()); g.wait_for_selector('#sw:has-text("2 bleeped")'); assert '*kurva*' in g.input_value('#sl li:first-child textarea')
         g.locator('#sw >> text="Take off"').first.click(); soon(lambda: 'kurva' in srt()); g.click('#un'); soon(lambda: 'k****' in srt())

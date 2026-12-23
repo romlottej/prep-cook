@@ -23,7 +23,7 @@ def check_files(c):
             try: media.probe(p)
             except media.Unreadable as e: raise Problem(f'{p.name} cannot be read: {e.reason}.')
         c.progress(i / len(j.files))
-    if j.order['subs'] or j.order['shorts']: words.ready(words.chosen(j.order, words.card()))
+    if j.order['subs'] or shorts.wanted(j.order): words.ready(words.chosen(j.order, words.card()))
     if any(m.hdr for f in j.of('camera') for m in f.media) and not render.hdr_works(): c.problem('Some footage is HDR and will look grey in the videos', 'This ffmpeg cannot convert it: it was built without zscale. The project is not affected.')
 
 def save(c, name, e): e.save(c.work_dir / f'{name}.json')
@@ -97,9 +97,9 @@ REUSE, MARKS = ('sync', 'voices', 'words'), ('check_files', 'sync', 'who_speaks'
 def plan(job):
     out = list(STEPS)
     o = job.order; add = lambda after, *s: out.insert(next(i for i, x in enumerate(out) if x.name == after) + 1, Step(*s))
-    if o['subs'] or o['shorts']: add('Who speaks', 'Words', 'Writes down every word with its time', make_words, pick('lang', 'ear', 'own', 'known'))
+    if o['subs'] or shorts.wanted(o): add('Who speaks', 'Words', 'Writes down every word with its time', make_words, pick('lang', 'ear', 'own', 'known'))
     if o['subs'] or any((job.dir / 'work').glob('v*/touched_*')): add('Projects', 'Subtitles', 'Puts the words into subtitles', subtitles)
-    if o['shorts']: add('Sound', 'Moments', 'Picks the shorts and finds the faces', lambda c: shorts.moments(c, load(c, 'sound'), *heard(c)), pick('shorts', 'len', 'writer')); add('Videos', 'Shorts', 'Makes the upright videos', shorts.videos, pick('caps'))
+    if shorts.wanted(o): add('Sound', 'Moments', 'Picks the shorts and finds where to crop', lambda c: shorts.moments(c, load(c, 'sound'), *heard(c)), pick('shorts', 'len', 'writer', 'upright')); add('Videos', 'Shorts', 'Makes the upright videos', shorts.videos, pick('caps'))
     return out
 
 def finishing(burn): return [Step('Finished videos', 'Puts in the bleeps and subtitles', lambda c: subs.finish(c, burn), lambda job: time.time()), Step('Project with bleeps', 'Writes the project once more, with the bleeps in it', projects_again)]       # always done again

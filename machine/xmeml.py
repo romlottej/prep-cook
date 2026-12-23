@@ -40,11 +40,13 @@ class Writer:
         n = m.frames or int(m.seconds * self.base)
         return f'<file id="{fid}"><name>{esc(name)}</name><pathurl>{esc(url(path))}</pathurl>{rate_xml(rate)}<duration>{n}</duration>{tc_xml(rate, m.start_tc if m.frames and m.start_tc else "00:00:00:00")}<media>{x}</media></file>'
 
-    def scale(self, m, zoom=1.0, crop=None):
-        """Premiere shows a clip at its own size; this makes it fit the sequence, or fill it around one spot"""
-        w, h = self.e.size; v = (min if crop is None else max)(w / m.width, h / m.height) * zoom if m.width else 1; move = ''
+    def scale(self, m, zoom=1.0, crop=None, piece=None, t=0.0):
+        """Premiere shows a clip at its own size; this makes it fit the sequence, or fill it around one spot. A spot that moves becomes keyframes; t: seconds from the cut to this piece"""
+        w, h = self.e.size; zoom *= edit.keys(crop)[0][3]; v = (min if crop is None else max)(w / m.width, h / m.height) * zoom if m.width else 1; move = ''
         if crop is not None:                                 # how far the clip is moved, counted in clip widths
-            room = (m.width * v - w) / 2; x = max(-room, min(room, (.5 - crop) * m.width * v)); move = f'<parameter authoringApp="PremierePro"><parameterid>center</parameterid><name>Center</name><value><horiz>{x / m.width:.5f}</horiz><vert>0</vert></value></parameter>'
+            def at(s): x, y, _ = edit.spot(crop, s); f = lambda c, n, size: max(-(n * v - size) / 2, min((n * v - size) / 2, (.5 - c) * n * v)) / n; return f'<horiz>{f(x, m.width, w):.5f}</horiz><vert>{f(y, m.height, h):.5f}</vert>'
+            r = float(self.base); K = edit.keys(crop); marks = sorted({0, piece.length - 1, *(round((k[0] - t) * r) for k in K if 0 < (k[0] - t) * r < piece.length - 1)}) if piece and len(K) > 1 else []
+            frames = ''.join(f'<keyframe><when>{piece.start + n}</when><value>{at(t + n / r)}</value></keyframe>' for n in marks); move = f'<parameter authoringApp="PremierePro"><parameterid>center</parameterid><name>Center</name><value>{at(t)}</value>{frames}</parameter>'
         v *= 100
         if abs(v - 100) < .01 and not move: return ''
         return ('<filter><effect><name>Basic Motion</name><effectid>basic</effectid><effectcategory>motion</effectcategory><effecttype>motion</effecttype><mediatype>video</mediatype>'
@@ -60,7 +62,7 @@ class Writer:
     def picture_tracks(self, part):
         """the cut on top, every camera whole and synced below; the originals, so all of it can be moved and changed"""
         top = [(at + p.at, p, c) for c, nxt in zip(part.cuts, [c.at for c in part.cuts[1:]] + [edit.length(part)]) for at, a, b in edit.clock_ranges(part, c.at, nxt) for p in edit.pieces(self.e, self.job, self.e.angle(c.angle), a, b)]
-        out = ''.join(self.clip(self.id(), self.job.file(c.angle), p, at, extra=self.scale(self.job.file(c.angle).media[p.index], c.zoom, c.crop) + (f'<comments><mastercomment1>{esc(c.reason)}</mastercomment1></comments>' if c.reason else '')) for at, p, c in top)
+        out = ''.join(self.clip(self.id(), self.job.file(c.angle), p, at, extra=self.scale(self.job.file(c.angle).media[p.index], c.zoom, c.crop, p, (at - c.at) / float(self.base)) + (f'<comments><mastercomment1>{esc(c.reason)}</mastercomment1></comments>' if c.reason else '')) for at, p, c in top)
         yield out
         for a in self.e.angles:
             yield ''.join(self.clip(self.id(), self.job.file(a.file_id), p, at + p.at, on=False, extra=self.scale(self.job.file(a.file_id).media[p.index], crop=.5 if self.e.size[0] < self.e.size[1] and self.fill else None)) for at, x, y in edit.clock_ranges(part, 0, edit.length(part)) for p in edit.pieces(self.e, self.job, a, x, y))

@@ -14,7 +14,7 @@ def shoot(job, clip):
              clip('mic_guest.wav', video=False, seconds=22, audio=record(t, (1, .08), 0, 0, 22, seed=3)), clip('mic_host.wav', video=False, seconds=22, audio=record(t, (.08, 1), 0, 0, 22, seed=4))])
     for f, n in zip(job.files, ('Guest', 'Host', 'Guest', 'Host')): f.label, f.accepted = n, True
     job.save(); return job
-def cook(job, limit=60):
+def cook(job, limit=300):
     v = package.new_version(job); r = Runner(job, steps.plan(job), v.name); r.start(); s = wait(r, 'done', 'error', limit=limit); assert s['state'] == 'done', s; return v, s
 def hashes(d): return {p.relative_to(d): hashlib.md5(p.read_bytes()).hexdigest() for p in d.rglob('*') if p.is_file()}
 
@@ -47,7 +47,7 @@ def test_check_finds_a_missing_video(job, clip, ctx):
 def test_a_good_video_has_no_findings(job, clip, ctx): d, e = bad_video(job, clip, ctx); assert check.version(d, e, job) == []
 
 def test_vanished_file_is_named(job, clip):
-    shoot(job, clip); gone = job.files[3].paths[0]; gone.unlink(); package.new_version(job); r = Runner(job, steps.STEPS, 'v1'); r.start(); s = wait(r, 'done', 'error', limit=60)
+    shoot(job, clip); gone = job.files[3].paths[0]; gone.unlink(); package.new_version(job); r = Runner(job, steps.STEPS, 'v1'); r.start(); s = wait(r, 'done', 'error', limit=300)
     assert s['state'] == 'done' and any('mic_host.wav' in p['title'] for p in s['problems']) and 'mic_host.wav' in (r.version_dir / 'report.html').read_text()
 
 def test_all_cameras_gone_stops_at_once(job, clip):

@@ -68,13 +68,18 @@ def loudness(path, ctx):
     return gain
 def limiter(g): return f'volume={g:.2f}dB,aresample=192000,alimiter=limit={10 ** (PEAK / 20):.4f}:attack=3:release=60:level=0:latency=1,aresample={SR}'
 
-def pictures(piece, m, e, ctx, zoom=1.0, crop=None):
+def upright(e, zoom, crop, t):
+    """filter: fills the frame around the spot, which may move. t: seconds from the cut to the first picture here"""
+    w, h = e.size; K = edit.keys(crop); z = zoom * K[0][3]; now = f'n/{float(Fraction(*e.rate)):.6f}+{t:.4f}'
+    line = lambda k: f'{K[0][k]:.6f}' + ''.join(f'{b[k] - a[k]:+.6f}*clip(({now}-{a[0]:.4f})/{max(b[0] - a[0], .001):.4f}\\,0\\,1)' for a, b in zip(K, K[1:]) if abs(b[k] - a[k]) > 1e-6)
+    return f',scale={round(w * z / 2) * 2}:{round(h * z / 2) * 2}:force_original_aspect_ratio=increase:flags=bicubic' + (',format=yuv444p' if len(K) > 1 else '') + f',crop={w}:{h}:clip(({line(1)})*iw-{w}/2\\,0\\,iw-{w}):clip(({line(2)})*ih-{h}/2\\,0\\,ih-{h}),setsar=1'      # 444: moves by single pixels
+def pictures(piece, m, e, ctx, zoom=1.0, crop=None, t=0.0):
     """raw pictures of one piece at the job's rate"""
     w, h = e.size; rate = Fraction(*e.rate); same = m.rate == tuple(e.rate) and not m.variable_rate
     lead = 0 if same else min(piece.start, round(rate))                   # start a second early, so the picture that is showing is known
     first = Fraction(piece.start - lead) / rate; ss = max(Fraction(0), first - (1 / rate / 2 if same else 0)); shift = float(first - ss)
     vf = f'setpts=PTS-{shift:.6f}/TB,fps={rate}:start_time=0' + (f',trim=start_frame={lead},setpts=PTS-STARTPTS' if lead else '')
-    vf += (f',scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1' if crop is None else f',scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,crop={w}:{h}:clip({crop}*iw-{w}/2\\,0\\,iw-{w}):(ih-{h})/2,setsar=1') + (HDR if m.hdr and hdr_works() else '') + (f',scale={round(w * zoom / 2) * 2}:{round(h * zoom / 2) * 2}:flags=bicubic,crop={w}:{h}' if zoom != 1 else '') + ',format=yuv420p'
+    vf += (f',scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1' if crop is None else upright(e, zoom, crop, t)) + (HDR if m.hdr and hdr_works() else '') + (f',scale={round(w * zoom / 2) * 2}:{round(h * zoom / 2) * 2}:flags=bicubic,crop={w}:{h}' if zoom != 1 and crop is None else '') + ',format=yuv420p'
     return ctx.popen([tool('ffmpeg'), '-v', 'error', '-ss', f'{float(ss):.6f}', '-i', piece.path, '-map', '0:v:0', '-vf', vf, '-frames:v', piece.length, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], stdout=subprocess.PIPE, bufsize=0)
 
 def part(e, job, index, out, ctx):
@@ -91,7 +96,7 @@ def part(e, job, index, out, ctx):
                     for c, nxt in zip(p.cuts, [c.at for c in p.cuts[1:]] + [total]):
                         for at, a, b in edit.clock_ranges(p, c.at, nxt):
                             for x in edit.pieces(e, job, e.angle(c.angle), a, b):
-                                dec = pictures(x, job.file(c.angle).media[x.index], e, ctx, c.zoom, c.crop)
+                                dec = pictures(x, job.file(c.angle).media[x.index], e, ctx, c.zoom, c.crop, (at + x.at - c.at) / float(Fraction(*e.rate)))
                                 for _ in range(x.length):
                                     buf = read(dec.stdout, size)
                                     if len(buf) < size: lost += 1

@@ -3,7 +3,7 @@ import bisect, json, re, shutil, wave
 from difflib import SequenceMatcher
 from pathlib import Path
 import numpy as np
-from . import edit, media, words
+from . import edit, media, render, words
 from .edit import Edit
 from .jobs import write_json
 from .render import encoder, remove
@@ -165,7 +165,10 @@ def finish(c, burn):
     """all videos once more, with the bleeps and, if asked, the subtitles in the picture"""
     ids = every(c.work_dir, c.version_dir); real = c.progress
     if not can_burn() and (burn or len(ids) > ids.index(max(i for i in ids if i <= SHORT)) + 1 and c.job.order['caps']): raise Problem('This ffmpeg cannot write subtitles into the picture: it was built without libass. The README names one that can.')
-    for k, i in enumerate(ids): c.progress = lambda x, k=k: real((k + x) / len(ids)); dress(c, i, c.version_dir / 'final' / f'{name(i)}.mp4', burn)
+    for k, i in enumerate(ids):
+        c.progress = lambda x, k=k: real((k + x) / len(ids)); moved = c.work_dir / f'cropped_{i}'
+        if moved.exists(): render.part(place(c.work_dir, c.version_dir, i)[0], c.job, i - SHORT - 1, source(c.work_dir, c.version_dir, i), c); moved.unlink()          # a person moved a crop
+        dress(c, i, c.version_dir / 'final' / f'{name(i)}.mp4', burn)
     c.progress = real
 
 def bleeps(c):

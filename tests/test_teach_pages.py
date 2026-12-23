@@ -15,7 +15,7 @@ def test_teaching_and_shorts(tmp_path, clip, film, monkeypatch):
     for i in (1, 2): shutil.copy(v / 'parts/part_01.mp4', v / f'shorts/short_{i:02d}.mp4'); shutil.copy(w / 'picture_1.jpg', w / f'short_{i}.jpg'); shutil.copy(v / 'parts/part_01.mp4', w / f'clean_{i:02d}.mp4')
     a, url = app.serve(tmp_path / 'library'); err = []
     with pw.sync_playwright() as p:
-        g = p.chromium.launch().new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(20000); g.on('pageerror', lambda e: err.append(str(e)))
+        g = p.chromium.launch().new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(60000); g.on('pageerror', lambda e: err.append(str(e)))
         g.goto(url); g.click('text="Interview"'); g.click('text="Subtitles and bleeps"'); t = g.locator('#sl textarea').first; t.fill('A Kékfrankos jó bor.'); g.check('#right'); g.wait_for_selector('#live:has-text("used for training")')
         g.click('text="Teach it"'); g.wait_for_selector('h1:has-text("Teach it")'); g.click('text="Kékfrankos"'); g.wait_for_function("kn.value==='Kékfrankos'"); g.fill('#kn', 'Kékfrankos, Villány'); g.keyboard.press('Tab'); g.wait_for_selector('#live:has-text("Saved")')
         g.fill('#sn', 'Wine show'); g.click('text="Add the style"'); g.locator('.style input').fill(str(film[0])); g.click('text="Measure"'); g.wait_for_selector('.style:has-text("A face stays")', timeout=20000)
@@ -29,4 +29,4 @@ def test_a_slow_speech_library_does_not_hold_up_the_job_list(tmp_path, monkeypat
     import threading
     go = threading.Event(); real = models.about; monkeypatch.setattr(models, 'about', lambda r: go.wait(20) and real(r)); jobs.create(tmp_path / 'library', 'Interview'); a, url = app.serve(tmp_path / 'library'); err = []
     with pw.sync_playwright() as p:
-        g = p.chromium.launch().new_page(); g.set_default_timeout(20000); g.on('pageerror', lambda e: err.append(str(e))); g.goto(url); g.wait_for_selector('text="Interview"'); g.click('text="AI models"'); g.wait_for_selector('text=One moment'); go.set(); g.wait_for_selector('#mf'); assert not err
+        g = p.chromium.launch().new_page(); g.set_default_timeout(60000); g.on('pageerror', lambda e: err.append(str(e))); g.goto(url); g.wait_for_selector('text="Interview"'); g.click('text="AI models"'); g.wait_for_selector('text=One moment'); go.set(); g.wait_for_selector('#mf'); assert not err

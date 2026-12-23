@@ -5,7 +5,7 @@ import pytest
 from machine import agent, app, server
 
 def test_every_button_is_a_tool(tmp_path):
-    files = {'alive', 'page', 'part', 'picture', 'short', 'short_picture', 'clean', 'report', 'open_version'}                       # pictures, videos and the folder window: an agent has the path of the folder
+    files = {'alive', 'page', 'part', 'picture', 'crop_picture', 'short', 'short_picture', 'clean', 'report', 'open_version'}                       # pictures, videos and the folder window: an agent has the path of the folder
     have = {r.name for r in server.make(tmp_path, 'k').routes if getattr(r, 'path', '').startswith('/api')} - files; assert have == set(agent.TOOLS)
     T = agent.tools(); assert T['set_order'][2] == {'id': 'path', 'd': 'whole'} and set(T['write_subtitles'][3]['inputSchema']['required']) == {'id', 'n', 'i', 'lines'} and 'shorts: 0 to 20' in T['set_order'][3]['description']
 

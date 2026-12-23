@@ -25,7 +25,7 @@ def awake():
         try: yield
         finally: state(0x80000000)
         return
-    try: p = subprocess.Popen(['caffeinate', '-i', 'cat'] if sys.platform == 'darwin' else ['systemd-inhibit', '--what=idle:sleep', '--who=Long Form Video Drafter', '--why=A job is running', 'cat'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try: p = subprocess.Popen(['caffeinate', '-i', 'cat'] if sys.platform == 'darwin' else ['systemd-inhibit', '--what=idle:sleep', '--who=Prep Cook', '--why=A job is running', 'cat'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError: p = None                                             # no such tool on this system
     try: yield
     finally:

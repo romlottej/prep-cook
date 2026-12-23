@@ -425,7 +425,7 @@ wheels = [
 ]
 
 [[package]]
-name = "long-form-video-drafter"
+name = "prep-cook"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

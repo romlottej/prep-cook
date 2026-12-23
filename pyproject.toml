@@ -1,5 +1,5 @@
 [project]
-name = "long-form-video-drafter"
+name = "prep-cook"
 version = "0.1.0"
 requires-python = ">=3.12,<3.15"
 dependencies = ["fastapi>=0.168", "uvicorn>=0.30", "platformdirs>=4", "psutil>=6", "numpy>=2"]

@@ -1,6 +1,6 @@
-# Long Form Video Drafter
+# Prep Cook
 
-Turns the raw recordings of a talk, interview or podcast into an editable draft, overnight, on your own PC.
+Turns the raw recordings of a talk, interview or podcast into an editable draft, overnight, on your own PC. In a kitchen the prep cook does the cutting before the chef comes in.
 
 **It does not replace the editor.** It does the slow part: syncing, switching cameras, shortening pauses, levelling voices. You open the draft as a project and spend your time on the details and the creative work. Every cut and every angle can be changed.
 
@@ -12,7 +12,7 @@ Give it the cameras and the microphones. You get back:
 - a project for Premiere (FCP7 XML) with every camera synced under the cut, so you can swap any angle
 - a short report: where to look first. The same spots are markers in the project
 - a subtitle editor that also finds swear words and bleeps them
-- if you want, upright shorts as a starting point, each also in the project
+- if you want, upright shorts and upright long parts as a starting point. In the project every original horizontal clip lies whole under them, so you can arrange them by hand
 
 The program works without AI. If you want, you add AI models to it: one writes the subtitles, one helps to pick the shorts. They run on your PC. You can teach it with your own material.
 
@@ -59,7 +59,11 @@ Names it should know go under "Teach it".
 - With a language model it reads the talk. Install [Ollama](https://ollama.com/download), then press "Find suitable AI models": it suggests a size of [Gemma 4](https://ollama.com/library/gemma4) and downloads it. Any other model you have in Ollama works too. A bigger model picks better and needs a better PC; below 11 GB of memory none is suggested. Ollama's cloud models are never used, because they would upload the talk.
 - Without one, fixed rules pick moments that start after a pause and have few gaps. They do not understand what is said.
 
-The picture is cropped around the biggest face, one position for each shot. If the camera moves a lot, the speaker can slip out: move the crop in the project. Their captions are corrected and bleeped on the subtitle page, like the long parts.
+**Upright videos.** The crop follows the person who speaks; where nobody can be seen, it follows what is sharp and moves. It stands still whenever it can. Tick "The long parts upright too" to get the whole talk 9:16. A finished horizontal video works as well: add it as the only camera, it is cropped at its own cuts.
+
+The page "Crops" shows the shots where the program was not sure. Drag the bright part to where it should be. Your crops come along to a new version, and moving crops are keyframes in the project. It picks one person for each shot, also if the other one answers in it, and it does not see people from behind.
+
+Their captions are corrected and bleeped on the subtitle page, like the long parts.
 
 ## Teach it with your own material
 No model is trained by us, and the program does not train one either. It learns in three ways, all under "Teach it". Nothing leaves your PC.
@@ -78,7 +82,7 @@ Every button is also a tool for an agent, through [MCP](https://modelcontextprot
 
 For Claude Code, with the folder of this program:
 
-    claude mcp add drafter -- uv run --directory /path/to/long-form-video-drafter python -m machine.agent
+    claude mcp add prep-cook -- uv run --directory /path/to/prep-cook python -m machine.agent
 
 Other agents take the same command in their MCP settings. An agent without MCP uses the shell: `uv run python -m machine.agent --tools` lists everything, `--call jobs` runs one tool.
 
@@ -96,12 +100,15 @@ The agent works on this PC only and can do what you can do with the buttons. Foo
 ## Tested so far
 - The automatic tests check every picture and the sound of generated clips. They run on Windows, Mac and Linux.
 - Short 4K originals from an iPhone (HDR, upright) and a DJI camera, on Linux.
-- One short with captions from a real handheld interview, picked by the fixed rules. The Small model made many mistakes in that outdoor Hungarian talk.
+- One short and one upright part with captions from a real handheld interview, the short picked by the fixed rules. The Small model made many mistakes in that outdoor Hungarian talk.
 - A made-up talk of two hours: lined up, speakers found and cut in under 20 seconds on a small four-core PC, with 1 GB of memory. Making the videos takes much longer: 14 seconds of 4K took 20 to 40 seconds there.
 
-**Not tested yet:** a real shoot with several cameras, shorts picked by a real language model, training your own speech model, the program window on Windows and Mac, and importing the project into Premiere or EDIUS.
+**Not tested yet:** a real shoot with several cameras, shorts picked by a real language model, training your own speech model, the program window on Windows and Mac, and importing the project, with its moving crops, into Premiere or EDIUS.
 
 ## How it works
 Everything is decided in one file, `edit.json`. The videos and the project are both made from it, so they match. The steps are in `machine/steps.py`, the editing rules in `machine/rules.py`.
 
     uv run pytest
+
+## Licence
+[MIT](LICENSE). The parts made by others are listed in [THIRD_PARTY.md](THIRD_PARTY.md).

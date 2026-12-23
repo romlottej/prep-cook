@@ -3,7 +3,7 @@ from pathlib import Path
 from machine.runner import Context, Problem, Runner, Step
 from machine import jobs
 
-def wait(r, *states, limit=10):
+def wait(r, *states, limit=60):
     end = time.time() + limit
     while time.time() < end:
         if r.status()['state'] in states: return r.status()

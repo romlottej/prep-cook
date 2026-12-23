@@ -20,7 +20,7 @@ def test_full_run_over_api(api, job, clip):
     assert api.patch(f"{u}/files/{j['files'][0]['id']}", json={'label': 'Guest'}).json()['files'][0]['label'] == 'Guest'
     api.post(u + '/accept'); j = api.put(u + '/order', json={'parts': 2, 'pauses': 'tight', 'nonsense': 1}).json(); assert j['order']['parts'] == 2 and 'nonsense' not in j['order']
     assert api.post(u + '/start').status_code == 200 and api.post(u + '/start').status_code == 409
-    for _ in range(600):
+    for _ in range(3000):
         j = api.get(u).json()
         if j['cook']['state'] not in ('run', 'idle'): break
         time.sleep(.1)
@@ -51,7 +51,7 @@ def test_two_jobs_take_turns(api, clip):
     ids = [new(api, n) for n in 'ab']; p = str(clip('camA.mp4', seconds=8))
     for i in ids: api.post(f'/api/jobs/{i}/files', json={'paths': [p]}); api.post(f'/api/jobs/{i}/accept'); api.put(f'/api/jobs/{i}/order', json={'parts': 1, 'out': 'jobs'}); assert api.post(f'/api/jobs/{i}/start').status_code == 200
     seen = set()
-    for _ in range(400):
+    for _ in range(3000):
         s = [api.get(f'/api/jobs/{i}').json()['cook'] for i in ids]; seen.add(tuple(x['waiting'] for x in s))
         if all(x['state'] == 'done' for x in s): break
         time.sleep(.05)

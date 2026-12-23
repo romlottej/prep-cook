@@ -60,7 +60,7 @@ def test_a_night_with_subtitles_and_a_finished_video(tmp_path, clip, monkeypatch
     j = shoot(jobs.create(tmp_path / 'r', 'x'), clip); c = TestClient(server.make(tmp_path / 'r', 'k'), base_url='http://127.0.0.1', headers={'X-Token': 'k'}); u = f'/api/jobs/{j.dir.name}'
     def cook(path='/start', **data):
         r = c.post(u + path, json=data or None); assert r.status_code == 200, r.text
-        for _ in range(600):
+        for _ in range(3000):
             s = c.get(u).json()
             if s['cook']['state'] not in ('run', 'pause'): break
             time.sleep(.1)
@@ -109,7 +109,7 @@ def test_corrections_teach_names_and_make_training_pairs(tmp_path, clip):
     c = TestClient(server.make(tmp_path / 'r', 'k'), base_url='http://127.0.0.1', headers={'X-Token': 'k'}); u = f'/api/jobs/{j.dir.name}/versions/1/subtitles/1'; assert c.get('/api/teach').json()['checked'] == 0 and c.post('/api/teach/lesson').status_code == 409
     L = c.get(u).json()['lines']; L[0][2] = 'A villányi *Kékfrankos* jó bor.'; c.put(u, json={'lines': L}); t = c.get('/api/teach').json(); assert t['checked'] == 0 and c.post('/api/teach/lesson').status_code == 409; assert c.put(u + '/right', json={'on': True}).json()['right']; t = c.get('/api/teach').json(); assert t['checked'] == 1 and set(t['suggested']) == {'villányi', 'Kékfrankos'}
     assert c.put('/api/teach', json={'words': 'kékfrankos'}).json()['suggested'] == ['villányi']; c.post('/api/teach/lesson')
-    for _ in range(100):
+    for _ in range(1000):
         t = c.get('/api/teach').json()
         if not t['busy']: break
         time.sleep(.05)

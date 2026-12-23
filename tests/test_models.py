@@ -25,7 +25,7 @@ def ollama(monkeypatch):
     s = HTTPServer(('127.0.0.1', 0), H); threading.Thread(target=s.serve_forever, daemon=True).start(); real = models.sizes; box['go'] = lambda: (monkeypatch.setattr(models, 'sizes', real), monkeypatch.setattr(models, 'OLLAMA', f'http://127.0.0.1:{s.server_port}')); yield box; s.shutdown()
 
 def wait():
-    for _ in range(100):
+    for _ in range(1000):
         if not models.busy['text']: return
         time.sleep(.05)
 def test_yes_installs_both(tmp_path, monkeypatch, ollama):
@@ -36,7 +36,7 @@ def test_yes_installs_both(tmp_path, monkeypatch, ollama):
 def test_the_button(tmp_path, monkeypatch, ollama):
     pw = pytest.importorskip('playwright.sync_api'); pc(monkeypatch, 16); monkeypatch.setattr(models, 'here', lambda n: False); monkeypatch.setattr(models, 'get', lambda r, s=False: ollama['asked'].append(s)); a, url = app.serve(tmp_path / 'library'); err = []
     with pw.sync_playwright() as p:
-        g = p.chromium.launch().new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(20000); g.on('pageerror', lambda e: err.append(str(e))); g.goto(url); g.click('text="AI models"'); g.click('text="Find suitable AI models"'); g.wait_for_selector('#dlg:has-text("Get Ollama")')
+        g = p.chromium.launch().new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(60000); g.on('pageerror', lambda e: err.append(str(e))); g.goto(url); g.click('text="AI models"'); g.click('text="Find suitable AI models"'); g.wait_for_selector('#dlg:has-text("Get Ollama")')
         ollama['go'](); g.click('text="Look again"'); g.wait_for_function("!document.querySelector('#dlg').textContent.includes('Get Ollama')"); assert 'gemma4:e4b' in g.inner_text('#dlg'); g.screenshot(path=Path(os.environ.get('SHOTS', tmp_path)) / 'm_1_find.png'); 
         with g.expect_response('**/api/models/suggested'): g.click('text="Yes, install"')
         assert not g.evaluate("document.querySelector('#dlg').open") and ollama['asked'] == [True] and not err

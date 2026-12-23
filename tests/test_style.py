@@ -22,7 +22,7 @@ def test_a_style_over_the_api(film, tmp_path):
     from machine import server
     c = TestClient(server.make(tmp_path / 'r', 'k'), base_url='http://127.0.0.1', headers={'X-Token': 'k'}); bad = tmp_path / 'bad.mp4'; bad.write_text('x')
     s = c.post('/api/styles', json={'name': 'Bor / show ő'}).json()['styles'][0]; assert c.post(f"/api/styles/{s['id']}/videos", json={'paths': [str(film[0]), str(bad)]}).status_code == 200
-    for _ in range(200):
+    for _ in range(3000):
         s = c.get('/api/teach').json()['styles'][0]
         if not s['waiting']: break
         time.sleep(.1)

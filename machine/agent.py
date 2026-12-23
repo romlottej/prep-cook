@@ -27,7 +27,9 @@ TOOLS = {
     'write_subtitles': ('write_subtitles', 'Replaces all lines of video i. Always send every line. *word* is bleeped.'),
     'again': ('subtitles_from_speech', 'Throws the corrections of video i away and writes its lines from the speech again. Ask the person first.'),
     'all_right': ('mark_checked', 'Says that a person checked every line of part i, so it may be used for training. Only when they told you so.'),
-    'finish': ('finish_videos', 'Makes the videos once more with bleeps and corrected subtitles, and a project with the bleeps, in the folder "final". burn: write the subtitles of the long parts into the picture.'),
+    'crops': ('read_crops', 'Where the upright picture sits in every shot of video i (101, 102, ...). x: middle, 0 to 1 of the original picture. check: why it should be looked at. people: x of everybody seen.'),
+    'move_crop': ('move_crop', 'Moves the crop of shot k to x, 0 to 1 of the original picture; it then stands still. same: also in every shot from the same standing camera. Then finish_videos.'),
+    'finish': ('finish_videos', 'Makes the videos once more with bleeps, corrected subtitles and moved crops, and a project with the bleeps, in the folder "final". burn: write the subtitles of the long parts into the picture.'),
     'about_models': ('models', 'Which AI models are installed and chosen.'),
     'choose_model': ('choose_model', 'ear, the speech model: auto, small, medium, turbo, large-v3 or own; own: its name or folder. writer, the language model for shorts: auto, none or a name from "writers".'),
     'suggest': ('find_models', 'Looks at this PC and says which speech model and language model fit it, and why. Downloads nothing.'),
@@ -60,7 +62,7 @@ def tools():
         out[name] = (method, r.path, where, dict(name=name, description=text, inputSchema=dict(type='object', properties=props, required=need)))
     return out
 
-class Drafter:
+class Program:
     """speaks to the program; starts it without a window when it is not open"""
     def __init__(self, root): self.root, self.list = Path(root), tools()
     def base(self):
@@ -119,7 +121,7 @@ def answer(d, m):
     return dict(jsonrpc='2.0', id=m['id'], error=dict(code=-32601, message='Unknown method'))
 
 def main():
-    a = argparse.ArgumentParser(description=f'{brand.NAME} for AI agents. Without --call it is an MCP server on standard input and output.'); a.add_argument('--jobs', type=Path, default=app.HOME, help='folder of the jobs'); a.add_argument('--call', nargs='+', metavar=('TOOL', 'JSON'), help='one tool from a shell, for example: --call create_job \'{"name": "Talk"}\''); a.add_argument('--tools', action='store_true', help='lists the tools'); o = a.parse_args(); d = Drafter(o.jobs)
+    a = argparse.ArgumentParser(description=f'{brand.NAME} for AI agents. Without --call it is an MCP server on standard input and output.'); a.add_argument('--jobs', type=Path, default=app.HOME, help='folder of the jobs'); a.add_argument('--call', nargs='+', metavar=('TOOL', 'JSON'), help='one tool from a shell, for example: --call create_job \'{"name": "Talk"}\''); a.add_argument('--tools', action='store_true', help='lists the tools'); o = a.parse_args(); d = Program(o.jobs)
     for s in (sys.stdin, sys.stdout): s.reconfigure(encoding='utf-8')
     if o.tools: return print(ABOUT + '\n\n' + '\n'.join(f"{t['name']}({', '.join(t['inputSchema']['properties'])}): {t['description']}" for t in [*(t[3] for t in d.list.values()), *OWN]))
     if o.call:
