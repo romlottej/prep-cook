@@ -53,7 +53,7 @@ def pictures(path, start, length, vf, w, h, depth, run):
 # ---------------------------------------------------------------- cuts
 def shots(path, start=0.0, end=None, run=subprocess.Popen):
     rate = info(path, run)['rate']; last = deque(maxlen=3); one, three = [], []
-    for f in pictures(path, start, end - start if end else None, f'fps={rate}', 64, 36, 3, run):
+    for f in pictures(path, start, end - start if end else None, f'fps={rate}:start_time=0', 64, 36, 3, run):
         f = f.astype(np.int16); one.append(np.abs(f - last[-1]).mean() if last else 0.0); three.append(np.abs(f - last[0]).mean() if len(last) == 3 else 1e3); last.append(f)
     if not one: raise RuntimeError(f'{path}: no picture could be read')
     d = np.array(one); three += [1e3, 1e3]; cuts = [float(start)]
@@ -145,6 +145,7 @@ def decide(looks, length, cw, grid=True, hint=None, lips=None, spare=1.0):
             else:
                 o = np.argsort(s)[::-1]; lead = float(s[o[0]] - s[o[1]]); who = [near[o[0]]]
                 sure, why = (.4, 'several people, not clear who speaks') if lead < .4 else (min(.6 + lead / 5, 1.0), 'this one speaks')
+    if why == 'one face' and sure < .6: sure, why = min(sure, .4), 'the face is seen only part of the time'
     x = np.mean([t.x(cam) for t in who], 0); w = who[0].w if len(who) == 1 else float(np.median(np.ptp([t.x(cam) for t in who], 0))) + max(t.w for t in who)
     turn = who[0].turn if len(who) == 1 else 0.0; room = np.sign(turn) * cw / 6 if grid and abs(turn) > .12 else 0.0
     eyes = float(np.median([t.eyes for t in who])); z = float(np.clip((2 / 3) / max(1 - eyes, .01), 1, max(min(spare, ZOOM), 1))) if grid else 1.0      # eyes on the upper third
@@ -223,7 +224,8 @@ def lips(path, start, length, looks, tr, run=subprocess.Popen):
     return [float(_net[SPEAKER].run(None, {'a': s[None, :m * 4], 'v': np.array(v[:m], np.float32)[None]})[0].mean()) for v in V]
 
 # ---------------------------------------------------------------- the two together
-def find(path, start, end, size=(1080, 1920), grid=True, faces=True, sound=True, hint=None, run=subprocess.Popen):
+def find(path, start, end, size=(1080, 1920), grid=True, faces=True, sound=True, hint=None, run=subprocess.Popen, spare=None):
+    """spare: how far the picture may be enlarged, if path is only a small copy of the real one"""
     i = info(path, run); cw = size[0] / size[1] / (i['w'] / i['h'])
     if cw >= .999: return Crop([(0.0, .5, .5, 1.0)], 1.0, 'already upright', [])
     if cv2 is None: return Crop([(0.0, .5, .5, 1.0)], 0.0, 'opencv is missing, middle taken', [])
@@ -231,7 +233,7 @@ def find(path, start, end, size=(1080, 1920), grid=True, faces=True, sound=True,
     if not looks: return Crop([(0.0, .5, .5, 1.0)], 0.0, 'no picture could be read here', [])
     if black: return Crop([(0.0, .5, .5, 1.0)], 1.0, 'black', [], thumb)
     who = (lambda tr: lips(path, start, end - start, looks, tr, run)) if sound else None
-    return decide(looks, end - start, cw, grid, hint, who, i['h'] / size[1])._replace(thumb=thumb)
+    return decide(looks, end - start, cw, grid, hint, who, i['h'] / size[1] if spare is None else spare)._replace(thumb=thumb)
 
 def same_angle(a, b):
     """the same camera, standing in the same place? Then a correction of one shot fits the other too."""
