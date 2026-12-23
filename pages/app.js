@@ -190,7 +190,7 @@ function render() {
   if (!J) return;
   const [a = 'jobs', b, n, i] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   job = J.find(j => j.id === a) || null; page = a === '?models' ? 'models' : a === '?teach' ? 'teach' : !job ? 'jobs' : b === 'subtitles' && job.versions.some(v => v.n === +n && v.parts[i - 1]) ? b : PAGES.includes(b) ? b : 'footage'; sub = [+n, +i];
-  const act = document.activeElement?.id, typed = act && document.activeElement.matches('input[type=text]') ? document.activeElement.value : null, html = V[page](job);
+  const act = document.activeElement?.id, typed = act && document.activeElement.matches('input[type=text]') ? document.activeElement.value : null, html = !(M && T) && ['order', 'models', 'teach'].includes(page) ? '<div class="intro"><h1>One moment</h1></div>' : V[page](job);
   if (html !== lastHTML || lastHash !== location.hash) { $('#main').innerHTML = lastHTML = html; if (act && document.getElementById(act)) { const e = document.getElementById(act); if (typed !== null) e.value = typed; e.focus({ preventScroll: true }); } }
   for (const [k, p] of [['m', 'models'], ['t', 'teach']]) $('#nav-' + k).toggleAttribute('aria-current', page === p); if (page === 'subtitles') openSubs(); else E = null;
   const t = $('#track'); t.hidden = !job;
@@ -271,4 +271,4 @@ document.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes(
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop')?.classList.remove('over'); });
 document.addEventListener('drop', e => { e.preventDefault(); $('#drop')?.classList.remove('over'); if (dz(e) && !window.pywebview) say('A browser hides where dropped files are. Paste the path instead, or use the program window.'); });
 addEventListener('hashchange', () => { if (E?.timer) save(true); render(); if (page === 'teach') safe(async () => { T = await ask('GET', '/api/teach'); render(); }); if (page === 'models') safe(async () => { M = await ask('GET', '/api/models'); render(); }); }); addEventListener('pagehide', () => { if (E?.timer) save(true); }); addEventListener('pywebviewready', () => { lastHTML = ''; render(); });
-safe(async () => { [J, M, T] = [await ask('GET', ''), await ask('GET', '/api/models'), await ask('GET', '/api/teach')]; render(); poll(); });
+safe(async () => { J = await ask('GET', ''); render(); poll(); [M, T] = await Promise.all([ask('GET', '/api/models'), ask('GET', '/api/teach')]); render(); });

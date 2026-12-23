@@ -24,3 +24,9 @@ def test_teaching_and_shorts(tmp_path, clip, film, monkeypatch):
         g.goto(url); g.click('text="Interview"'); g.wait_for_selector('.frames.tall li:nth-child(2):has-text("picked by rules")'); assert g.locator('.frames.tall b b').count() == 0; g.screenshot(path=shots / 't_2_shorts.png', full_page=True)
         g.click('.frames.tall button >> nth=0'); g.wait_for_selector('video.up'); g.click('#dlg >> text="Close"'); g.click('text="Make version 2"'); g.select_option('#st', label='Wine show'); g.wait_for_selector('.slip:has-text("Style: Wine show")'); g.fill('#sh', '2'); g.keyboard.press('Tab'); g.wait_for_selector('.slip:has-text("2 shorts")'); g.screenshot(path=shots / 't_3_order.png', full_page=True)
         g.click('text="AI models"'); g.select_option('#wr', 'small'); g.wait_for_timeout(500); g.reload(); g.wait_for_selector('#wr'); g.wait_for_function("wr.value==='small'"); g.screenshot(path=shots / 't_4_models.png', full_page=True); assert not err, err
+
+def test_a_slow_speech_library_does_not_hold_up_the_job_list(tmp_path, monkeypatch):
+    import threading
+    go = threading.Event(); real = models.about; monkeypatch.setattr(models, 'about', lambda r: go.wait(20) and real(r)); jobs.create(tmp_path / 'library', 'Interview'); a, url = app.serve(tmp_path / 'library'); err = []
+    with pw.sync_playwright() as p:
+        g = p.chromium.launch().new_page(); g.set_default_timeout(8000); g.on('pageerror', lambda e: err.append(str(e))); g.goto(url); g.wait_for_selector('text="Interview"'); g.click('text="AI models"'); g.wait_for_selector('text=One moment'); go.set(); g.wait_for_selector('#mf'); assert not err
