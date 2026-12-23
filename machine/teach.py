@@ -7,23 +7,24 @@ from . import jobs, package, subs
 from .media import tool
 SR = 16000
 
-def checked(root):
-    """[(job, work, version folder, part)] a person has worked on; only the newest version of a job, or everything would be there twice"""
+def checked(root, sign='checked'):
+    """[(job, work, version folder, part)] of parts that are right from start to end, as a person said; only the newest version of a job, or everything would be there twice"""
     out = []
     for p in sorted(root.glob('*/job.json')):
         if p.parent.name.startswith('.'): continue
         try: j = jobs.Job.load(p.parent); vs = package.versions(j)
         except (OSError, ValueError, KeyError, TypeError): continue
         for v in vs:
-            w = j.dir / 'work' / f"v{v['n']}"; found = [int(x.stem[-2:]) for x in sorted(w.glob('checked_*'))]
+            w = j.dir / 'work' / f"v{v['n']}"; found = [int(x.stem.split('_')[1]) for x in sorted(w.glob(sign + '_*'))]
+            found = [i for i in found if i <= subs.SHORT]
             if found: out += [(j, w, v['dir'], i) for i in found if (v['dir'] / 'parts' / f'part_{i:02d}.mp4').is_file()]; break
     return out
-def mark(work, i): (work / f'checked_{i:02d}').touch()
+def mark(work, i, sign='touched', on=True): p = work / f'{sign}_{i:02d}'; p.touch() if on else p.unlink(missing_ok=True)
 
 def suggested(root, known):
     """words that were typed in place of others, most often first"""
     n = Counter(); have = {x.strip().casefold() for x in known.split(',')}
-    for _, w, d, i in checked(root):
+    for _, w, d, i in checked(root, 'touched'):
         try: spoken, *_ = subs.part_words(w, d, i); lines = subs.load(w, i)
         except (OSError, ValueError, KeyError, IndexError): continue
         for a, b, t in lines:

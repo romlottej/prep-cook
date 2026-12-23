@@ -4,8 +4,9 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 from . import edit
-from .edit import CLOSED, Cut, Part, Span
-from .media import tc_frame
+from .edit import CLOSED, Cut, Edit, Part, Span
+from .jobs import File
+from .media import probe, tc_frame
 
 BINS = [('camera', 'Cameras'), ('sound', 'Sound'), ('broll', 'B-roll'), ('music', 'Music'), ('logo', 'Logo')]
 esc = lambda s: html.escape(str(s), quote=False)
@@ -26,7 +27,7 @@ def tc_xml(rate, text='00:00:00:00'):
     return f'<timecode>{rate_xml(rate)}<string>{text}</string><frame>{tc_frame(text, rate)}</frame><displayformat>{"DF" if ";" in text else "NDF"}</displayformat></timecode>'
 
 class Writer:
-    def __init__(self, e, job): self.e, self.job, self.files, self.n, self.rate = e, job, {}, 0, rate_xml(e.rate); self.base = Fraction(*e.rate)
+    def __init__(self, e, job): self.e, self.job, self.files, self.n, self.rate = e, job, {}, 0, rate_xml(e.rate); self.base = Fraction(*e.rate); self.fill = False
 
     def file(self, path, m):
         """the whole description the first time, only the id after that"""
@@ -57,34 +58,39 @@ class Writer:
     def id(self): self.n += 1; return f'clipitem-{self.n}'
 
     def picture_tracks(self, part):
+        """the cut on top, every camera whole and synced below; the originals, so all of it can be moved and changed"""
         top = [(at + p.at, p, c) for c, nxt in zip(part.cuts, [c.at for c in part.cuts[1:]] + [edit.length(part)]) for at, a, b in edit.clock_ranges(part, c.at, nxt) for p in edit.pieces(self.e, self.job, self.e.angle(c.angle), a, b)]
         out = ''.join(self.clip(self.id(), self.job.file(c.angle), p, at, extra=self.scale(self.job.file(c.angle).media[p.index], c.zoom, c.crop) + (f'<comments><mastercomment1>{esc(c.reason)}</mastercomment1></comments>' if c.reason else '')) for at, p, c in top)
         yield out
         for a in self.e.angles:
-            yield ''.join(self.clip(self.id(), self.job.file(a.file_id), p, at + p.at, on=False, extra=self.scale(self.job.file(a.file_id).media[p.index])) for at, x, y in edit.clock_ranges(part, 0, edit.length(part)) for p in edit.pieces(self.e, self.job, a, x, y))
+            yield ''.join(self.clip(self.id(), self.job.file(a.file_id), p, at + p.at, on=False, extra=self.scale(self.job.file(a.file_id).media[p.index], crop=.5 if self.e.size[0] < self.e.size[1] and self.fill else None)) for at, x, y in edit.clock_ranges(part, 0, edit.length(part)) for p in edit.pieces(self.e, self.job, a, x, y))
 
-    def sound_tracks(self, part, level):
+    def sound_tracks(self, part, level, mute=()):
+        """mute: [(first, last)] frames of the part where every voice is silent, because a bleep sounds"""
         out, t = [], 0
         for i, s in enumerate(self.e.source_sound):
             f = self.job.file(s.file_id); ch = min(2, max((m.channels for m in f.media), default=1)); tracks = [[] for _ in range(ch)]; t += ch
             for at, x, y in edit.clock_ranges(part, 0, edit.length(part)):
-                for a, b, on in edit.open_mics(self.e, i, x, y):
+                edges = [x + m - at for r in mute for m in r]
+                for a, b, on in ((u, v, on) for a, b, on in edit.open_mics(self.e, i, x, y) for g in [sorted({a, b, *(m for m in edges if a < m < b)})] for u, v in zip(g, g[1:])):
                     for p in edit.pieces(self.e, self.job, s, a, b):
                         ids = [self.id() for _ in range(ch)]; k = len(tracks[0]) + 1
-                        vol = min(3.98, level * s.level * (1 if on else CLOSED))
+                        vol = 0 if any(m <= at + a - x < n for m, n in mute) else min(3.98, level * s.level * (1 if on else CLOSED))
                         fx = f'<filter><effect><name>Audio Levels</name><effectid>audiolevels</effectid><effectcategory>audiolevels</effectcategory><effecttype>audiolevels</effecttype><mediatype>audio</mediatype><parameter authoringApp="PremierePro"><parameterid>level</parameterid><name>Level</name><valuemin>0</valuemin><valuemax>3.98109</valuemax><value>{vol:.5f}</value></parameter></effect></filter>'
                         links = ''.join(f'<link><linkclipref>{x}</linkclipref><mediatype>audio</mediatype><trackindex>{t - ch + 1 + j}</trackindex><clipindex>{k}</clipindex></link>' for j, x in enumerate(ids)) if ch == 2 else ''
                         for j in range(ch): tracks[j].append(self.clip(ids[j], f, p, at + a - x + p.at, channel=j + 1, extra=fx + links, attr=' premiereChannelType="stereo"' if ch == 2 else ''))
             for j, items in enumerate(tracks):
                 attr = f' currentExplodedTrackIndex="{j}" totalExplodedTrackCount="2" premiereTrackType="Stereo"' if ch == 2 else ''
                 out.append(f'<track{attr}>{"".join(items)}<enabled>TRUE</enabled><locked>FALSE</locked><outputchannelindex>{j + 1}</outputchannelindex></track>')
+        if mute: f = self.job.file('bleep'); out.append('<track>' + ''.join(self.clip(self.id(), f, edit.Piece(0, f.paths[0], 0, b - a), a, channel=1) for a, b in mute) + '<enabled>TRUE</enabled><locked>FALSE</locked><outputchannelindex>1</outputchannelindex></track>')
         return ''.join(out)
 
-    def sequence(self, part, number, level):
+    def sequence(self, part, number, level, spots=(), mute=()):
         w, h = self.e.size; n = edit.length(part)
         v = ''.join(f'<track>{t}<enabled>TRUE</enabled><locked>FALSE</locked></track>' for t in self.picture_tracks(part))
         return (f'<sequence id="sequence-{number}"><uuid>{uuid.uuid4()}</uuid><duration>{n}</duration>{self.rate}<name>{esc(part.name)}</name><media><video><format><samplecharacteristics>{self.rate}<width>{w}</width><height>{h}</height><anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance><colordepth>24</colordepth></samplecharacteristics></format>{v}</video>'
-                f'<audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format><outputs><group><index>1</index><numchannels>2</numchannels><downmix>0</downmix><channel><index>1</index></channel><channel><index>2</index></channel></group></outputs>{self.sound_tracks(part, level)}</audio></media>{tc_xml(self.e.rate)}</sequence>')
+                f'<audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format><outputs><group><index>1</index><numchannels>2</numchannels><downmix>0</downmix><channel><index>1</index></channel><channel><index>2</index></channel></group></outputs>{self.sound_tracks(part, level, mute)}</audio></media>{tc_xml(self.e.rate)}'
+                + ''.join(f'<marker><name>Look here</name><comment>{esc(why)}</comment><in>{at}</in><out>-1</out></marker>' for at, why in spots) + '</sequence>')
 
     def bins(self):
         out = ''
@@ -105,13 +111,15 @@ def uncut(e, job):
     b = [edit.bounds(e, job, a) for a in e.angles]; lo, hi = min(x for x, _ in b), max(y for _, y in b)
     return Part('Synced, uncut', [Span(lo, hi)], [Cut(0, e.angles[0].file_id, '', 1)])
 
-def write(e, job, path, levels=None, more=()):
-    """more: [(Edit, levels)] with another picture size, put behind the parts"""
+def write(e, job, path, levels=None, more=(), spots=None, bleeps=None, tone=None):
+    """more: [(Edit, levels)] with another picture size, put behind the parts. spots, bleeps: by the number of the video; shorts start at 101"""
+    spots, bleeps = spots or {}, bleeps or {}
+    if bleeps: job = type(job)(job.dir, job.name, [*job.files, File('bleep', [tone], 'sound', 'Bleep', True, True, 0, [probe(tone)])], job.order)
     w = Writer(e, job); levels = levels or [1.0] * len(e.parts); parts = [*zip(e.parts, levels), (uncut(e, job), 1.0)]
-    body = w.bins() + ''.join(w.sequence(p, i + 1, l) for i, (p, l) in enumerate(parts)); k = len(parts)
+    body = w.bins() + ''.join(w.sequence(p, i + 1, l, spots.get(i + 1, ()), bleeps.get(i + 1, ()) if p in e.parts else ()) for i, (p, l) in enumerate(parts)); k = len(parts)
     for x, lv in more:
-        w.e = x
-        for p, l in zip(x.parts, lv): k += 1; body += w.sequence(p, k, l)
+        w.e, w.fill = Edit(x.rate, x.size, x.parts, e.angles, x.source_sound, x.gains), True                 # also the wide shot, which the machine does not use
+        for i, (p, l) in enumerate(zip(x.parts, lv)): k += 1; body += w.sequence(p, k, l, (), bleeps.get(101 + i, ()))
     text = f'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="4"><project><name>{esc(job.name)}</name><children>{body}</children></project></xmeml>\n'
     ET.fromstring(text.encode()); tmp = Path(str(path) + '.partial'); tmp.write_text(text, encoding='utf-8'); tmp.replace(path)
 

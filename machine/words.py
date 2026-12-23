@@ -20,7 +20,7 @@ def chosen(order, gpu):
     """the model for this job; "auto" takes what the PC can carry"""
     m = order['ear']
     if m == 'own': return order['own'].strip().strip('"')
-    return m if m != 'auto' else 'large-v3' if gpu else 'turbo' if psutil.virtual_memory().total > 12e9 else 'small'
+    return m if m != 'auto' else 'large-v3' if gpu else 'turbo' if psutil.virtual_memory().total > 7e9 else 'small'                 # turbo needs 2 GB while it works, small 0.8
 def ready(name):
     """in the evening, while somebody is still there"""
     if not importlib.util.find_spec('faster_whisper'): raise Problem('There is no speech model yet. Add one under “AI models”, or switch the subtitles off.')

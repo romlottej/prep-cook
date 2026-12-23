@@ -16,6 +16,7 @@ The program uses these. They are installed by `uv`, not copied into this reposit
 | [OpenCV](https://opencv.org) (only if you add a speech model) | Apache-2.0 | finding faces for the shorts |
 | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (included, `machine/data/yunet.onnx`) | MIT, see `machine/data/YUNET_LICENSE.txt` | finding faces for the shorts |
 | [Ollama](https://ollama.com) (only if you install it) | MIT, its models have their own licences | picking the shorts |
-| [Montserrat](https://github.com/JulietaUla/Montserrat) (included) | SIL Open Font License 1.1, see `pages/fonts/OFL.txt` | type, captions |
+| [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (included) | SIL Open Font License 1.1, see `pages/fonts/OFL.txt` | type of the program |
+| [Montserrat](https://github.com/JulietaUla/Montserrat) (included) | SIL Open Font License 1.1, see `machine/data/MONTSERRAT_OFL.txt` | captions and subtitles in the videos |
 
 Only for the tests: pytest (MIT), pytest-xdist (MIT), httpx (BSD-3-Clause), playwright (Apache-2.0).

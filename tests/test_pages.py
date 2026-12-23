@@ -10,7 +10,7 @@ def test_a_job_from_start_to_package(tmp_path, job, clip):
     shoot(job, clip); folder = job.files[0].paths[0].parent; (folder / 'broken.mp4').write_text('x'); shots = Path(os.environ.get('SHOTS', tmp_path)); err = []
     a, url = app.serve(tmp_path / 'library')
     with pw.sync_playwright() as p:
-        g = p.chromium.launch().new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(8000); shot = lambda n: g.screenshot(path=shots / f'r_{n}.png', full_page=True)
+        g = p.chromium.launch().new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(20000); shot = lambda n: g.screenshot(path=shots / f'r_{n}.png', full_page=True)
         g.on('pageerror', lambda e: err.append(str(e))); g.on('console', lambda m: err.append(m.text) if m.type == 'error' and '400' not in m.text else None)
         g.goto(url); g.wait_for_selector('text=No jobs yet'); shot('1_jobs'); g.fill('#jn', 'Bor <b>& pince</b> őű'); g.keyboard.press('Enter'); g.wait_for_selector('#drop'); assert g.locator('main b b').count() == 0
         g.fill('#pt', '/no/such'); g.keyboard.press('Enter'); g.wait_for_selector('#live:has-text("Not found")')

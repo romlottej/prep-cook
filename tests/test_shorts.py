@@ -59,4 +59,5 @@ def test_a_word_cannot_break_the_caption_file(tmp_path):
     shorts.ass(tmp_path / 'a.ass', W(r'{\an8}hack \N ok'), 25, 100, (1080, 1920)); ev = [l for l in (tmp_path / 'a.ass').read_text().splitlines() if l.startswith('Dialogue')]; assert ev and not re.search(r'[{}\\]', ''.join(ev))
 def test_the_chosen_language_model_is_used_and_cloud_models_never(ollama, monkeypatch):
     assert models.writer('small') == 'small' and models.writer('gone') == 'big' and models.writer('none') is None
+    monkeypatch.setattr(models, 'pc', lambda: dict(memory=8, card_memory=0)); monkeypatch.setattr(models, 'ask', lambda p: {'models': [{'name': 'huge', 'size': 40e9}, {'name': 'fits', 'size': 4e9}]}); assert models.writer() == 'fits' and models.writer('huge') == 'huge'
     monkeypatch.setattr(models, 'ask', lambda p: {'models': [{'name': 'x:cloud', 'size': 5}]}); assert models.writers() == []

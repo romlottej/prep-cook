@@ -44,7 +44,7 @@ def make_words(c):
     if not W: c.problem('No words were understood', 'Check the spoken language in the order. You can still type the subtitles.')
 
 def subtitles(c):
-    for i in range(1, len(load(c, 'sound').parts) + 1): subs.save(c.work_dir, c.version_dir, i, subs.fresh(c.work_dir, c.version_dir, i))
+    subs.first(c)
 
 def parts(c):
     e = load(c, 'sync'); e.parts = rules.parts(e, c.job, *heard(c))
@@ -66,10 +66,14 @@ def videos(c):
         c.run([media.tool('ffmpeg'), '-v', 'error', '-y', '-ss', f'{edit.length(e.parts[i]) / rules.fps(e) / 3:.2f}', '-i', check.video(c.version_dir, i), '-frames:v', '1', '-vf', 'scale=480:-2', c.work_dir / f'picture_{i + 1}.jpg'])
     write_json(c.work_dir / 'levels.json', level)
 
-def projects(c):
-    e = load(c, 'sound'); level = json.loads((c.work_dir / 'levels.json').read_text())
+def projects(c, to=None, bleeps=None, tone=None):
+    e = load(c, 'sound'); level = json.loads((c.work_dir / 'levels.json').read_text()); spots = {}
+    for _, i, x in package.doubts(e): spots.setdefault(i, []).append((x.at, x.reason))
     for name in ('premiere', 'edius'):
-        if c.job.order[name]: xmeml.write(e, c.job, c.version_dir / f'{name}.xml', level, shorts.for_project(c))
+        if c.job.order[name]: xmeml.write(e, c.job, (to or c.version_dir) / f'{name}.xml', level, shorts.for_project(c), spots, bleeps, tone)
+def projects_again(c):
+    """beside the finished videos; the first project stays as it was, somebody may be working in it"""
+    b, tone = subs.bleeps(c); projects(c, c.version_dir / 'final', b, tone)
 
 def self_check(c): write_json(c.work_dir / 'findings.json', [vars(f) for f in [*check.version(c.version_dir, load(c, 'sound'), c.job, c), *shorts.look_again(c)]])
 
@@ -94,8 +98,8 @@ def plan(job):
     out = list(STEPS)
     o = job.order; add = lambda after, *s: out.insert(next(i for i, x in enumerate(out) if x.name == after) + 1, Step(*s))
     if o['subs'] or o['shorts']: add('Who speaks', 'Words', 'Writes down every word with its time', make_words, pick('lang', 'ear', 'own', 'known'))
-    if o['subs']: add('Projects', 'Subtitles', 'Puts the words into subtitles', subtitles)
+    if o['subs'] or any((job.dir / 'work').glob('v*/touched_*')): add('Projects', 'Subtitles', 'Puts the words into subtitles', subtitles)
     if o['shorts']: add('Sound', 'Moments', 'Picks the shorts and finds the faces', lambda c: shorts.moments(c, load(c, 'sound'), *heard(c)), pick('shorts', 'len', 'writer')); add('Videos', 'Shorts', 'Makes the upright videos', shorts.videos, pick('caps'))
     return out
 
-def finishing(burn): return [Step('Finished videos', 'Puts in the bleeps and subtitles', lambda c: subs.finish(c, burn), lambda job: time.time())]       # always done again
+def finishing(burn): return [Step('Finished videos', 'Puts in the bleeps and subtitles', lambda c: subs.finish(c, burn), lambda job: time.time()), Step('Project with bleeps', 'Writes the project once more, with the bleeps in it', projects_again)]       # always done again

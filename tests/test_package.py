@@ -15,7 +15,7 @@ def shoot(job, clip):
     for f, n in zip(job.files, ('Guest', 'Host', 'Guest', 'Host')): f.label, f.accepted = n, True
     job.save(); return job
 def cook(job, limit=60):
-    v = package.new_version(job); r = Runner(job, steps.STEPS, v.name); r.start(); s = wait(r, 'done', 'error', limit=limit); assert s['state'] == 'done', s; return v, s
+    v = package.new_version(job); r = Runner(job, steps.plan(job), v.name); r.start(); s = wait(r, 'done', 'error', limit=limit); assert s['state'] == 'done', s; return v, s
 def hashes(d): return {p.relative_to(d): hashlib.md5(p.read_bytes()).hexdigest() for p in d.rglob('*') if p.is_file()}
 
 def test_whole_night_and_versions_never_change(job, clip):

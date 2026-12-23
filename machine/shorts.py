@@ -155,20 +155,21 @@ def moments(c, e, turns, quiet):
     picks, sure = choose(e.parts, S, r, o['shorts'], o['len'], c, writer, o['lang'])
     for k, (_, p) in enumerate(picks):
         if p.short_end: c.problem(f'Short {k + 1} may miss its ending', f'The moment was longer than {o["len"]} seconds, so the last sentences were left out. Listen to the end once, or allow longer shorts.')
-        if any(subs.SWEAR.match(m[0]) for x in S[p.first:p.last + 1] for m in subs.TOKEN.finditer(x.text)): c.problem(f'Short {k + 1} has a swear word in it', 'Shorts are not bleeped. Bleep it in your editing program, or leave this one out.')
+        if any(subs.SWEAR.match(m[0]) for x in S[p.first:p.last + 1] for m in subs.TOKEN.finditer(x.text)): c.problem(f'Short {k + 1} has a swear word in it', 'Bleep it on the page “Subtitles and bleeps”, or leave this one out.')
     s = build(e, c.job, turns, quiet, picks, S, sure, c); bad = edit.validate(s, c.job)
     if bad: raise RuntimeError('; '.join(bad[:5]))
     write_json(c.work_dir / 'picks.json', [dict(name=x.name, title=p.title, why=p.why, by='model' if sure > .5 else 'rules') for x, (_, p) in zip(s.parts, picks)])
     if s.parts: s.save(c.work_dir / 'shorts.json')
 
 def videos(c):
-    s = cut_list(c); level = []; real = c.progress; W = words.load(c.work_dir / 'words.json')
+    s = cut_list(c); level = []; real = c.progress; W = subs.said(c.job, c.work_dir)
+    if s and c.job.order['caps'] and not subs.can_burn(): c.problem('The shorts have no captions', 'This ffmpeg was built without libass. The README names one that can. The .srt files were made.')
     for i, p in enumerate(s.parts if s else []):
-        c.progress = lambda x, i=i: real((i + x) / len(s.parts)); r = rules.fps(s); mine = words.on_screen(p, W); over = None; n = edit.length(p); subs.write_srt(c.version_dir / 'subtitles' / f'short_{i + 1:02d}.srt', subs.make(mine, r, n))
-        if c.job.order['caps'] and mine:
-            if not subs.can_burn(): c.problem('The shorts have no captions', 'This ffmpeg was built without libass. The README names one that can. The .srt files were made.')
-            else: ass(c.work_dir / 'captions.ass', mine, r, n, s.size); (c.work_dir / 'fonts').mkdir(exist_ok=True); shutil.copy(DATA / 'Montserrat-ExtraBold.otf', c.work_dir / 'fonts'); over = 'ass=captions.ass:fontsdir=fonts'
-        level.append(render.part(s, c.job, i, video(c.version_dir, i), c, over)); c.run([media.tool('ffmpeg'), '-v', 'error', '-y', '-ss', f'{n / r / 3:.2f}', '-i', video(c.version_dir, i), '-frames:v', '1', '-vf', 'scale=270:-2', c.work_dir / f'short_{i + 1}.jpg'])
+        k = subs.SHORT + i + 1; n = edit.length(p); r = rules.fps(s); subs.save(c.work_dir, c.version_dir, k, subs.make(words.on_screen(p, W), r, n)); clean = subs.source(c.work_dir, c.version_dir, k)
+        c.progress = lambda x, i=i: real((i + .8 * x) / len(s.parts)); level.append(render.part(s, c.job, i, clean, c)); c.progress = lambda x, i=i: real((i + .8 + .2 * x) / len(s.parts))
+        if c.job.order['caps'] and not subs.can_burn(): video(c.version_dir, i).parent.mkdir(exist_ok=True); shutil.copy(clean, video(c.version_dir, i))
+        else: subs.dress(c, k, video(c.version_dir, i))
+        c.run([media.tool('ffmpeg'), '-v', 'error', '-y', '-ss', f'{n / r / 3:.2f}', '-i', video(c.version_dir, i), '-frames:v', '1', '-vf', 'scale=270:-2', c.work_dir / f'short_{i + 1}.jpg'])
     c.progress = real; write_json(c.work_dir / 'short_levels.json', level)
 
 def for_project(c): s = cut_list(c); return [(s, json.loads((c.work_dir / 'short_levels.json').read_text()))] if s else []

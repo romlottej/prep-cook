@@ -15,8 +15,10 @@ def make(root, token):
     def allowed(q: Request):
         if (q.headers.get('host') or '').rsplit(':', 1)[0] not in ('127.0.0.1', 'localhost') or not secrets.compare_digest(q.headers.get('x-token') or q.query_params.get('t') or '', token): raise HTTPException(403, 'This page is only for the program itself.')
     @app.middleware('http')
-    async def not_kept(q, go): r = await go(q); r.headers['Cache-Control'] = 'no-cache'; return r             # a new version of the program must not meet old pages
-    api = dict(dependencies=[Depends(allowed)])
+    async def not_kept(q, go): app.state.asked = time.time(); r = await go(q); r.headers['Cache-Control'] = 'no-cache'; return r             # a new version of the program must not meet old pages
+    api = dict(dependencies=[Depends(allowed)]); app.state.asked = time.time()
+    @app.get('/api/alive', **api)
+    def alive(): return {'alive': True}
 
     def load(id):
         if not re.fullmatch(r'[^/\\]+', id) or id.startswith('.') or not (root / id / 'job.json').is_file(): raise HTTPException(404, 'This job does not exist.')
@@ -36,7 +38,7 @@ def make(root, token):
         return idle | s | {'steps': names, 'waiting': False} | ({'state': 'cut off'} if s['state'] in ('run', 'pause') else {})
     def final(j, d):
         """'' = not made, 'old' = the subtitles were changed since"""
-        made = [p.stat().st_mtime for p in (d / 'final').glob('part_*.mp4') if '.partial' not in p.name]; texts = [p.stat().st_mtime for p in (j.dir / 'work' / d.name).glob('subtitles_*.json')]
+        made = [p.stat().st_mtime for p in (d / 'final').glob('*.mp4') if '.partial' not in p.name]; texts = [p.stat().st_mtime for p in (j.dir / 'work' / d.name).glob('subtitles_*.json')]
         return '' if not made else 'old' if texts and max(texts) > min(made) else 'ready'
     def show(j):
         vs, c = [], cook(j)
@@ -44,7 +46,7 @@ def make(root, token):
             d = v['dir']
             try: r = json.loads((d / 'report.json').read_text(encoding='utf-8'))
             except (OSError, ValueError): continue                                       # not finished
-            vs.append(dict(n=v['n'], note=v['note'], order=v['order'], made=v['made'], folder=str(d), look=r['look'], parts=r['parts'], projects=[x for x in ('premiere.xml', 'edius.xml') if (d / x).exists()], final=final(j, d), shorts=r.get('extras', [])))
+            vs.append(dict(n=v['n'], note=v['note'], order=v['order'], made=v['made'], folder=str(d), look=r['look'], parts=r['parts'], projects=[x for x in ('premiere.xml', 'edius.xml') if (d / x).exists()], final=final(j, d), edited=max((p.stat().st_mtime for p in (j.dir / 'work' / d.name).glob('subtitles_*.json')), default=0), shorts=r.get('extras', [])))
         return dict(id=j.dir.name, name=j.name, order=j.order, cook=c, versions=vs, shopping=[vars(i) for i in jobs.shopping(j)],
                     files=[dict(id=f.id, name=f.name, more=len(f.paths) - 1, size=f.size, kind=f.kind, label=f.label, sure=f.sure, accepted=f.accepted, error=f.error, seconds=float(sum(m.seconds for m in f.media))) for f in j.files])
 
@@ -135,9 +137,9 @@ def make(root, token):
         return v['dir']
     def subtitles_of(id, n, i):
         d = folder(id, n)
-        if not (d / 'parts' / f'part_{i:02d}.mp4').is_file(): raise HTTPException(404, 'This part does not exist.')
+        if not subs.source(root / id / 'work' / f'v{n}', d, i).is_file(): raise HTTPException(404, 'This part does not exist.')
         return root / id / 'work' / f'v{n}', d
-    def told(w, d, i, lines): spoken, r, n = subs.part_words(w, d, i); return dict(lines=lines, marks=subs.marks(lines, spoken), end=n / r, words=bool(spoken))
+    def told(w, d, i, lines): spoken, r, n = subs.part_words(w, d, i); return dict(lines=lines, marks=subs.marks(lines, spoken), end=n / r, words=bool(spoken), right=(w / f'checked_{i:02d}').exists())
     @app.get('/api/jobs/{id}/versions/{n}/subtitles/{i}', **api)
     def subtitles(id: str, n: int, i: int): w, d = subtitles_of(id, n, i); return told(w, d, i, subs.load(w, i))
     @app.put('/api/jobs/{id}/versions/{n}/subtitles/{i}', **api)
@@ -151,11 +153,15 @@ def make(root, token):
     def again(id: str, n: int, i: int):
         w, d = subtitles_of(id, n, i)
         if not (w / 'words.json').exists(): raise HTTPException(409, 'No speech was written down for this version.')
-        with lock: lines = subs.fresh(w, d, i); subs.save(w, d, i, lines); (w / f'checked_{i:02d}').unlink(missing_ok=True)
+        with lock: lines = subs.fresh(w, d, i); subs.save(w, d, i, lines); [teach.mark(w, i, s, False) for s in ('checked', 'touched', 'kept')]
         return told(w, d, i, lines)
+    @app.put('/api/jobs/{id}/versions/{n}/subtitles/{i}/right', **api)
+    def all_right(id: str, n: int, i: int, on: bool = Body(embed=True)): w, d = subtitles_of(id, n, i); teach.mark(w, i, 'checked', on); return told(w, d, i, subs.load(w, i))
+    @app.get('/api/jobs/{id}/versions/{n}/clean/{i}', **api)
+    def clean(id: str, n: int, i: int): return send(subs.source(root / id / 'work' / f'v{n}', folder(id, n), subs.SHORT + i), 'video/mp4')
     @app.post('/api/jobs/{id}/versions/{n}/finish', **api)
     def finish(id: str, n: int, burn: bool = Body(embed=True)):
-        with lock: j = edit(id); d = folder(id, n); live[id] = Runner(j, steps.finishing(burn), d.name, turn=turn); live[id].start(); return show(j)
+        with lock: j = edit(id); d = folder(id, n); j.order = next(v['order'] for v in package.versions(j) if v['n'] == n); live[id] = Runner(j, steps.finishing(burn), d.name, turn=turn); live[id].start(); return show(j)
 
     @app.get('/api/models', **api)
     def about_models(): return models.about(root)
@@ -163,6 +169,10 @@ def make(root, token):
     def choose_model(ear: str = Body(), own: str = Body('', max_length=300), writer: str = Body('auto', max_length=200)):
         if ear not in models.MODELS or ear == 'own' and not own.strip(): raise HTTPException(400, 'Write the name or the folder of your model.')
         models.choose(root, ear=ear, own=own, writer=writer); return models.about(root)
+    @app.get('/api/models/suggest', **api)
+    def suggest(): return models.suggest()
+    @app.post('/api/models/suggested', **api)
+    def take_suggested(): models.get(root, True); return models.about(root)
     @app.post('/api/models/get', **api)
     def get_model(): models.get(root); return models.about(root)
 
@@ -190,7 +200,7 @@ def make(root, token):
     def make_lesson():
         with lock:
             if lesson['run'] and lesson['run'].state == 'run': raise HTTPException(409, 'It is being made already.')
-            if not teach.checked(root): raise HTTPException(409, 'Correct some subtitles first. Only parts you worked on are used.')
+            if not teach.checked(root): raise HTTPException(409, 'Correct a part first and tick “Every line is right”.')
             lesson['made'] = None; lesson['run'] = Runner(jobs.Job(root / '.teach', 'teach'), [steps.Step('Training folder', '', lambda c: lesson.update(made=teach.lesson(root, c)), lambda j: time.time())], 'v1', turn=turn); lesson['run'].start()
         return about_teaching()
     @app.post('/api/styles', **api)

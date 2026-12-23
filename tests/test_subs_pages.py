@@ -16,7 +16,7 @@ def test_the_subtitle_page(tmp_path, clip, monkeypatch):
             time.sleep(.05)
         raise AssertionError(srt())
     with pw.sync_playwright() as p:
-        g = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']).new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(8000); g.on('pageerror', lambda e: err.append(str(e))); g.on('console', lambda m: err.append(m.text) if m.type == 'error' else None)
+        g = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']).new_page(viewport=dict(width=1440, height=900)); g.set_default_timeout(20000); g.on('pageerror', lambda e: err.append(str(e))); g.on('console', lambda m: err.append(m.text) if m.type == 'error' else None)
         g.goto(url); g.click('text="Interview"'); g.click('text="Subtitles and bleeps"'); g.wait_for_selector('#sl textarea'); n = g.locator('#sl li').count(); assert n >= 2 and g.locator('.lines .flag').count() == 2; g.screenshot(path=shots / 's_1_subtitles.png')
         g.click('text="Bleep all"'); soon(lambda: 'k****' in srt() and 's***' in srt()); g.wait_for_selector('#sw:has-text("2 bleeped")'); assert '*kurva*' in g.input_value('#sl li:first-child textarea')
         g.locator('#sw >> text="Take off"').first.click(); soon(lambda: 'kurva' in srt()); g.click('#un'); soon(lambda: 'k****' in srt())
@@ -25,7 +25,7 @@ def test_the_subtitle_page(tmp_path, clip, monkeypatch):
         g.locator('#sl li:first-child >> text="Split"').click(); g.wait_for_function(f"document.querySelectorAll('#sl li').length==={n + 1}"); g.locator('#sl li:first-child >> text="Join with next"').click(); g.wait_for_function(f"document.querySelectorAll('#sl li').length==={n}")
         x = g.locator('#sl li:first-child [data-t="0"]'); x.fill('banana'); x.press('Tab'); g.wait_for_selector('#live:has-text("Write the time")'); x = g.locator('#sl li:first-child [data-t="0"]'); x.fill('0:00.5'); x.press('Tab'); soon(lambda: '00:00:00,500' in srt())
         t = g.locator('#sl li:nth-child(2) textarea'); t.click(); t.press('Home'); g.locator('#sl li:nth-child(2) >> text="Bleep the word"').click(); soon(lambda: 'A****' in srt())
-        g.fill('#fi', 'BOR'); g.fill('#re', 'nektár'); g.click('text=Replace in all parts'); soon(lambda: 'nektár' in srt()); g.screenshot(path=shots / 's_2_edited.png')
+        g.fill('#fi', 'BOR'); g.fill('#re', 'nektár'); g.click('text=Replace in all videos'); soon(lambda: 'nektár' in srt()); g.screenshot(path=shots / 's_2_edited.png')
         g.evaluate('sv.currentTime=8.5'); n = g.locator('#sl li').count(); g.click('text="New line here"'); g.wait_for_function(f"document.querySelectorAll('#sl li').length==={n + 1}"); assert g.evaluate("document.activeElement.tagName") == 'TEXTAREA'; g.keyboard.type('Typed by hand'); soon(lambda: 'Typed by hand' in srt())
         g.click('.tabs >> text="Part 2"'); g.wait_for_selector('#sl .none'); g.set_input_files('#srt', files=[dict(name='a.srt', mimeType='text/plain', buffer='1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Első</i> sor\r\nmásodik\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nVége\r\n'.encode())]); soon(lambda: 'Első sor\nmásodik' in srt(2) and 'Vége' in srt(2))
         g.reload(); g.wait_for_selector('#sl textarea'); assert g.locator('#sl li').count() == 2

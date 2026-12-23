@@ -77,14 +77,14 @@ def pictures(piece, m, e, ctx, zoom=1.0, crop=None):
     vf += (f',scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1' if crop is None else f',scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,crop={w}:{h}:clip({crop}*iw-{w}/2\\,0\\,iw-{w}):(ih-{h})/2,setsar=1') + (HDR if m.hdr and hdr_works() else '') + (f',scale={round(w * zoom / 2) * 2}:{round(h * zoom / 2) * 2}:flags=bicubic,crop={w}:{h}' if zoom != 1 else '') + ',format=yuv420p'
     return ctx.popen([tool('ffmpeg'), '-v', 'error', '-ss', f'{float(ss):.6f}', '-i', piece.path, '-map', '0:v:0', '-vf', vf, '-frames:v', piece.length, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], stdout=subprocess.PIPE, bufsize=0)
 
-def part(e, job, index, out, ctx, over=None):
-    """makes the video of one part; returns how much the sound was turned up. over: a picture filter for the finished picture, run inside the work folder"""
+def part(e, job, index, out, ctx):
+    """makes the video of one part; returns how much the sound was turned up"""
     p = e.parts[index]; total = edit.length(p); w, h = e.size; size = w * h * 3 // 2; wav = ctx.work_dir / f'mix_{index}.wav'; done = lost = 0
     try:
         mix(e, job, p, wav, ctx, .1); gain = loudness(wav, ctx)
         with ctx.whole(out) as tmp:
             with open(ctx.work_dir / 'encoder.txt', 'w+b') as log:
-                enc = ctx.popen([tool('ffmpeg'), '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{w}x{h}', '-r', str(Fraction(*e.rate)), '-i', '-', '-i', wav.resolve(), *(['-vf', over] if over else []), '-map', '0:v', '-map', '1:a', '-af', limiter(gain), *encoder(),
+                enc = ctx.popen([tool('ffmpeg'), '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', f'{w}x{h}', '-r', str(Fraction(*e.rate)), '-i', '-', '-i', wav.resolve(), '-map', '0:v', '-map', '1:a', '-af', limiter(gain), *encoder(),
                                  '-pix_fmt', 'yuv420p', '-g', round(Fraction(*e.rate)) * 2, '-c:a', 'aac', '-b:a', '256k', '-ac', '2', '-movflags', '+faststart', tmp.resolve()], stdin=subprocess.PIPE, stderr=log, cwd=ctx.work_dir)
                 last = bytes([16]) * (w * h) + bytes([128]) * (w * h // 2)
                 try:
