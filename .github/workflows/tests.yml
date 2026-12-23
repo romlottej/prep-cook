@@ -18,7 +18,7 @@ jobs:
         run: brew install -q ffmpeg-full && echo "$(brew --prefix ffmpeg-full)/bin" >> $GITHUB_PATH
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
-      - run: uv sync --extra window
+      - run: uv sync --extra window --extra ai
       - run: uv run playwright install chromium
       - run: uv run pytest -q -n auto --dist worksteal --durations=5 -rs -o faulthandler_timeout=60 -o faulthandler_exit_on_timeout=true
-      - run: uv run python -c "import webview, machine.app"
+      - run: uv run python -c "import webview, faster_whisper, machine.app"

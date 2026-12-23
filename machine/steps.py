@@ -1,6 +1,6 @@
 """What happens in the night, in order. Each step reads what the one before it wrote."""
-import json
-from . import check, edit, listen, media, package, render, rules, xmeml
+import json, time
+from . import check, edit, listen, media, package, render, rules, subs, words, xmeml
 from .edit import Edit
 from .jobs import many, write_json
 from .runner import Problem, Step
@@ -23,6 +23,7 @@ def check_files(c):
             try: media.probe(p)
             except media.Unreadable as e: raise Problem(f'{p.name} cannot be read: {e.reason}.')
         c.progress(i / len(j.files))
+    if j.order['subs']: words.ready(words.chosen(j.order, words.card()))
     if any(m.hdr for f in j.of('camera') for m in f.media) and not render.hdr_works(): c.problem('Some footage is HDR and will look grey in the videos', 'This ffmpeg cannot convert it: it was built without zscale. The project is not affected.')
 
 def save(c, name, e): e.save(c.work_dir / f'{name}.json')
@@ -37,6 +38,13 @@ def sync(c):
 def voices(c):
     e = load(c, 'sync'); t = listen.turns(e, c.job, c) if e.source_sound else []
     c.progress(.6); write_json(c.work_dir / 'voices.json', {'turns': t, 'quiet': listen.quiet(e, c.job, c) if e.source_sound else []})
+
+def make_words(c):
+    e = load(c, 'sync'); t, q = heard(c); rules.gains(e, t); words.ready(words.chosen(c.job.order, words.card())); W = words.listen(e, c.job, t, q, c); words.save(c.work_dir / 'words.json', W)
+    if not W: c.problem('No words were understood', 'Check the spoken language in the order. You can still type the subtitles.')
+
+def subtitles(c):
+    for i in range(1, len(load(c, 'sound').parts) + 1): subs.save(c.work_dir, c.version_dir, i, subs.fresh(c.work_dir, c.version_dir, i))
 
 def parts(c):
     e = load(c, 'sync'); e.parts = rules.parts(e, c.job, *heard(c))
@@ -80,4 +88,13 @@ STEPS = [
     Step('Self-check', 'Looks for missing files, black pictures, silence and wrong lengths', self_check),
     Step('Report', 'Writes down where to look first', report),
 ]
-REUSE, MARKS = ('sync', 'voices'), ('check_files', 'sync', 'who_speaks')                                                   # a new version starts from these when the footage is the same
+REUSE, MARKS = ('sync', 'voices', 'words'), ('check_files', 'sync', 'who_speaks', 'words')                                                   # a new version starts from these when the footage is the same
+
+def plan(job):
+    out = list(STEPS)
+    if job.order['subs']:
+        at = lambda n: next(i for i, s in enumerate(out) if s.name == n) + 1
+        out.insert(at('Who speaks'), Step('Words', 'Writes down every word with its time', make_words, pick('lang', 'ear', 'own'))); out.insert(at('Projects'), Step('Subtitles', 'Puts the words into subtitles', subtitles))
+    return out
+
+def finishing(burn): return [Step('Finished videos', 'Puts in the bleeps and subtitles', lambda c: subs.finish(c, burn), lambda job: time.time())]       # always done again

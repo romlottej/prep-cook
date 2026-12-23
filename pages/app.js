@@ -6,6 +6,8 @@ const KINDS = {
 };
 const PAUSES = { keep: ['Keep them', 'Nothing is taken out.'], calm: ['Shorten long ones', 'Over 1.5 seconds becomes 0.7.'], tight: ['Tight', 'Over 0.7 seconds becomes 0.35.'] };
 const PACE = { calm: ['Calm', 'A face may stay 25 to 40 seconds.'], normal: ['Normal', 'Something changes after 14 to 26 seconds.'], lively: ['Lively', 'Something changes after 7 to 14 seconds.'] };
+const LANG = { auto: 'Find out by itself', hu: 'Hungarian', en: 'English', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', nl: 'Dutch', pl: 'Polish', cs: 'Czech', sk: 'Slovak', ro: 'Romanian', hr: 'Croatian', sr: 'Serbian', uk: 'Ukrainian' };
+const EARS = { auto: ['Automatic', 'Takes the best one this PC can carry.'], small: ['Small', '0.5 GB. For older PCs. Quick, makes more mistakes.'], medium: ['Medium', '1.5 GB. Needs 8 GB of memory.'], turbo: ['Turbo', '1.6 GB. Needs 8 GB of memory. The best choice without a graphics card.'], 'large-v3': ['Large', '3 GB. For an NVIDIA card with 6 GB or more. Very slow without one.'], own: ['My own', 'Any model made for faster-whisper.'] };
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const many = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`;
@@ -15,9 +17,9 @@ const clock = t => t ? new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2
 let sayT; function say(t) { clearTimeout(sayT); $('#live').textContent = t; sayT = setTimeout(() => { $('#live').textContent = ''; }, 6000); }
 
 /* talking to the program */
-let J = null;
+let J = null, M = null;
 async function ask(method, path, data) {
-  let r; try { r = await fetch('/api/jobs' + path, { method, headers: { 'X-Token': KEY, 'Content-Type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) }); }
+  let r; try { r = await fetch((path.startsWith('/api/') ? '' : '/api/jobs') + path, { method, headers: { 'X-Token': KEY, 'Content-Type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) }); }
   catch { throw new Error('The program does not answer. Start it again, finished steps are kept.'); }
   const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'That did not work.'); return d;
 }
@@ -68,6 +70,8 @@ V.order = j => { const o = j.order; return `<div class="intro"><h1>What should c
     <fieldset class="set"><legend class="sr">Long videos</legend><h2>Long videos</h2><div class="fields"><div class="fld num"><label for="pa">Parts</label><input type="number" id="pa" name="parts" min="1" max="20" value="${o.parts}" inputmode="numeric"></div></div></fieldset>
     <fieldset class="set"><legend class="sr">Pauses in the talk</legend><h2>Pauses in the talk</h2><div class="fields"><div>${radios('pauses', PAUSES, o.pauses)}</div></div></fieldset>
     <fieldset class="set"><legend class="sr">Camera changes</legend><h2>Camera changes</h2><div class="fields"><div>${radios('pace', PACE, o.pace)}</div></div></fieldset>
+    <fieldset class="set"><legend class="sr">Subtitles</legend><h2>Subtitles</h2><div class="fields">${M.installed ? `<div><label class="opt"><input type="checkbox" name="subs"${o.subs ? ' checked' : ''}><b>Write them from the speech</b><span>With the model “${esc(M.name)}”. You correct them afterwards.</span></label></div>
+      <div class="fld mid"><label for="la">Spoken language</label><select id="la" name="lang">${Object.entries(LANG).map(([k, v]) => `<option value="${k}"${k === o.lang ? ' selected' : ''}>${v}</option>`).join('')}</select></div>` : '<p>You can type them or load an .srt file when the video is ready. To have them written from the speech, <a href="#/?models">add a speech model</a>.</p>'}</div></fieldset>
     <fieldset class="set"><legend class="sr">Project files</legend><h2>Project files</h2><div class="fields"><div>
       <label class="opt"><input type="checkbox" name="premiere"${o.premiere ? ' checked' : ''}><b>Premiere project</b></label>
       <label class="opt"><input type="checkbox" name="edius"${o.edius ? ' checked' : ''}><b>EDIUS project</b><span>Not tested in EDIUS yet.</span></label></div>
@@ -76,6 +80,7 @@ V.order = j => { const o = j.order; return `<div class="intro"><h1>What should c
 function slip(j) {
   const o = j.order, b = blocked(j), proj = [o.premiere && 'Premiere', o.edius && 'EDIUS'].filter(Boolean), n = (j.versions[0]?.n || 0) + 1;
   const L = [item('ok', o.parts === 1 ? '1 long video' : `${o.parts} long parts`, o.parts === 1 ? '' : 'Split in the pauses.'), item('ok', 'Pauses: ' + PAUSES[o.pauses][0].toLowerCase(), PAUSES[o.pauses][1]), item('ok', 'Cameras: ' + PACE[o.pace][0].toLowerCase(), PACE[o.pace][1]),
+    ...(o.subs ? [item('ok', 'Subtitles', `From the speech. Language: ${LANG[o.lang].toLowerCase()}.`)] : []),
     proj.length ? item('ok', proj.join(' and ') + ' project', 'All cameras lie synced under the cut.') : item('miss', 'project file', 'You get videos only, nobody can take over.'), ...b];
   return listHTML(L) + (b.length ? `<a class="btn" href="${link(j, 'footage')}">Fix it on the footage page</a>` : '') + `<button class="btn main" data-do="start"${b.length || running(j) ? ' disabled' : ''}>${n > 1 ? `Cook version ${n}` : 'Start cooking'}</button>`;
 }
@@ -96,28 +101,84 @@ V.package = j => { if (!j.versions.length) return `<div class="intro"><h1>No pac
   <div class="split report"><div>${j.versions.map((v, i) => `<section class="ver${i ? ' old' : ''}" aria-label="Version ${v.n}"><div><b>v${v.n}</b><p class="small muted">${i ? 'Kept, still opens' : 'Newest'}</p></div><div>
     <h3>${many(v.order.parts, 'part')}, pauses: ${PAUSES[v.order.pauses][0].toLowerCase()}, cameras: ${PACE[v.order.pace][0].toLowerCase()}</h3>
     <ul class="frames">${v.parts.map((p, k) => `<li><button class="frame" data-do="play" data-n="${v.n}" data-i="${k + 1}"><img src="${url(j, `versions/${v.n}/picture/${k + 1}`)}" alt="" width="480" height="270" loading="lazy"><b>${esc(p.name)}</b><span>${long(p.seconds)}, ${many(p.cuts, 'picture change')}</span></button></li>`).join('')}</ul>
-    <div class="acts"><button class="btn${i ? '' : ' main'}" data-do="take" data-n="${v.n}">Take over v${v.n}</button></div></div></section>`).join('')}</div>
+    ${v.final ? `<p class="small">${v.final === 'old' ? 'The subtitles were changed after the finished videos were made. Make them again.' : 'The videos with your subtitles and bleeps are in the folder “final”.'}</p>` : ''}
+    <div class="acts"><button class="btn${i ? '' : ' main'}" data-do="take" data-n="${v.n}">Take over v${v.n}</button><a class="btn" href="${link(j, `subtitles/${v.n}/1`)}">Subtitles and bleeps</a></div></div></section>`).join('')}</div>
   <aside class="side"><section class="slip"><h2>Look here first</h2><ul>${top.look.map(x => { const k = top.parts.findIndex(p => p.name === x.part); const t = `<b>${esc(x.title)}</b><span>${esc([x.where, x.text].filter(Boolean).join('. '))}</span>`; return `<li class="${x.level === 'fail' ? 'stop' : 'ok'}">${k < 0 ? t : `<button class="jump" data-do="play" data-n="${top.n}" data-i="${k + 1}" data-at="${x.at}">${t}</button>`}</li>`; }).join('') || '<li><b>Nothing stood out</b><span>Watch it once anyway.</span></li>'}</ul></section>
   <div class="fld" style="margin-top:28px"><h2>Not right yet?</h2><p>Change the names, the parts, the pauses or the pace. Version ${top.n} stays as it is.</p><a class="btn" href="${link(j, 'order')}">Make version ${top.n + 1}</a></div></aside></div>`; };
 
+V.models = () => { const m = M, ready = m.installed && m.here; return `<div class="intro"><h1>AI models</h1><p>The program works without AI. Add a speech model and it writes the subtitles for you. It runs on this PC: nothing you shoot is uploaded.</p></div>
+  <div class="split"><form id="mf"><fieldset class="set"><legend class="sr">Speech model</legend><h2>Speech model</h2><div class="fields"><div>${Object.entries(EARS).map(([k, [t, d]]) => `<label class="opt"><input type="radio" name="ear" value="${k}"${k === m.ear ? ' checked' : ''}><b>${t}</b><span>${d}</span></label>`).join('')}</div>
+    <div class="fld path"><label for="ow">Name or folder of my own model</label><input type="text" id="ow" name="own" value="${esc(m.own)}" maxlength="300" autocomplete="off" spellcheck="false" placeholder="D:\\models\\my-whisper, or a name on Hugging Face"></div></div></fieldset></form>
+  <aside class="side slip" aria-label="This PC"><h2>This PC</h2>${listHTML([item('ok', m.memory + ' GB of memory', m.card ? 'An NVIDIA card was found, the model runs on it.' : m.installed ? 'No NVIDIA card was found. The processor does the work.' : 'The graphics card is checked after the add-on is installed.'), m.busy ? item('ok', m.busy, 'This can take minutes. You can go on working.') : item(ready ? 'ok' : 'miss', ready ? `“${m.name}” is ready` : `the model “${m.name}”`, ready ? 'Switch the subtitles on in the order.' : m.installed ? 'It has to be downloaded once.' : 'The add-on and the model are downloaded once. That needs the internet.'), ...(m.error ? [item('stop', 'That did not work', m.error)] : [])])}
+    ${ready ? '' : `<button class="btn main" data-do="getmodel"${m.busy ? ' disabled' : ''}>${m.installed ? 'Download it' : 'Install it'}</button>`}</aside></div>`; };
+
+/* subtitles: E is what is open; its lines are [start, end, text], words between *stars* are bleeped */
+let E = null;
+const tm = s => { const ms = Math.round(s * 1000), h = Math.floor(ms / 3600000), p = (x, n = 2) => String(x).padStart(n, '0'); return (h ? h + ':' : '') + `${h ? p(Math.floor(ms / 60000) % 60) : Math.floor(ms / 60000)}:${p(Math.floor(ms / 1000) % 60)}.${p(ms % 1000, 3)}`; };
+const secs = t => { const m = /^\s*(?:(\d+):)?(\d+):(\d{1,2})(?:[.,](\d{1,3}))?\s*$/.exec(t); return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] + +`0.${m[4] || 0}` : null; };
+const masked = t => t.replace(/\*([^*]+)\*/g, (_, w) => w.replace(/[\p{L}\p{N}_]+/gu, x => x[0] + '*'.repeat(x.length - 1)));
+V.subtitles = j => { const [n, i] = sub, v = j.versions.find(x => x.n === n); return `<div class="intro"><h1>Subtitles</h1><p>Version ${n}. Everything is saved as you type. Words between *stars* are bleeped.</p></div>
+  ${v.parts.length > 1 ? `<nav class="acts tabs" aria-label="Parts">${v.parts.map((p, k) => `<a class="btn" href="${link(j, `subtitles/${n}/${k + 1}`)}"${k + 1 === i ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('')}</nav>` : ''}
+  <div class="subs"><div class="side"><div class="screen"><video id="sv" controls preload="metadata" src="${url(j, `versions/${n}/part/${i}`)}"></video><p id="cap" aria-hidden="true"></p></div>
+    <div class="acts"><button class="btn" data-do="setstart">Starts here</button><button class="btn" data-do="setend">Ends here</button><button class="btn" data-do="addline">New line here</button><button class="btn" data-do="undo" id="un">Undo</button></div><p class="small muted">Ctrl + Space plays and stops.</p>
+    <section class="slip" aria-label="Swear words"><h2>Swear words</h2><div id="sw"></div></section>
+    <section class="slip" aria-label="Finished video"><h2>Finished video</h2><label class="opt"><input type="checkbox" id="burn" checked><b>Write the subtitles into the picture</b><span>Without this you get the bleeps only.</span></label><button class="btn main" data-do="finish">Make the finished ${v.parts.length > 1 ? 'videos' : 'video'}</button></section></div>
+  <div><form class="row" data-form="swap"><div class="fld path"><label for="fi">Find</label><input type="text" id="fi" name="n" required autocomplete="off"></div><div class="fld path"><label for="re">Replace with</label><input type="text" id="re" autocomplete="off"></div><button class="btn">Replace in ${v.parts.length > 1 ? 'all parts' : 'all lines'}</button></form>
+    <div class="acts"><label class="btn file-b">Load an .srt file<input type="file" id="srt" accept=".srt" class="sr"></label><button class="link" data-do="again" id="ag" hidden>Start over from the speech</button></div><ol class="lines" id="sl"></ol></div></div>`; };
+const rest = (n, i) => at(job) + `/versions/${n}/subtitles/${i}`;
+async function openSubs() {
+  const key = sub.join('/') + job.id; if (E?.key === key) return; const mine = E = { key, path: rest(...sub), lines: [], marks: [], undo: [], cur: -1, ask: 0 };
+  try { const d = await ask('GET', mine.path); if (E !== mine) return; Object.assign(mine, { lines: d.lines, marks: d.marks, words: d.words, end: d.end }); $('#ag').hidden = !d.words; draw(); watch(); } catch (e) { say(e.message); }
+}
+function draw() {
+  $('#sl').innerHTML = E.lines.map((l, i) => `<li data-l="${i}"><div class="tm"><input type="text" aria-label="Start of line ${i + 1}" data-t="0" value="${tm(l[0])}"><input type="text" aria-label="End of line ${i + 1}" data-t="1" value="${tm(l[1])}"></div>
+    <textarea rows="2" aria-label="Line ${i + 1}">${esc(l[2])}</textarea><div class="ra"><button data-do="bleep">Bleep the word</button><button data-do="split">Split</button>${i + 1 < E.lines.length ? '<button data-do="join">Join with next</button>' : ''}<button data-do="delline">Delete</button></div></li>`).join('') || '<li class="none">No subtitles yet. Load an .srt file, or play the video and press “New line here”.</li>';
+  drawMarks(); $('#un').disabled = !E.undo.length;
+}
+function drawMarks() {
+  const m = E.marks, open = m.filter(x => !x.bleep).length; document.querySelectorAll('#sl [data-l]').forEach(li => li.classList.toggle('flag', m.some(x => x.line === +li.dataset.l && !x.bleep)));
+  $('#sw').innerHTML = `<p>${m.length ? `${many(m.length, 'word')}, ${m.length - open} bleeped.` : 'None found. Mark any word yourself: put the cursor in it and press “Bleep the word”.'}</p>${open ? '<button class="btn main" data-do="bleepall">Bleep all</button>' : ''}<ul>${m.map((x, k) => `<li><button class="jump" data-do="hear" data-k="${k}"><b>${esc(x.text)}</b><span>${long(x.start)}, ${x.bleep ? 'bleeped' : 'can be heard'}</span></button><button class="link" data-do="mark" data-k="${k}" aria-label="${x.bleep ? 'Take the bleep off' : 'Bleep'} ${esc(x.text)}">${x.bleep ? 'Take off' : 'Bleep'}</button></li>`).join('')}</ul>`;
+}
+const snap = () => { E.undo.push(JSON.stringify(E.lines)); if (E.undo.length > 100) E.undo.shift(); $('#un').disabled = false; };
+function save(now) { const e = E; if (!e) return; clearTimeout(e.timer); e.timer = 0; const go = async () => { e.timer = 0; const k = ++e.ask; try { const d = await ask('PUT', e.path, { lines: e.lines }); if (k === e.ask && !e.timer && E === e) { if (d.lines.length === e.lines.length) d.lines.forEach((l, i) => { e.lines[i][0] = l[0]; e.lines[i][1] = l[1]; }); e.marks = d.marks; times(); drawMarks(); } } catch (x) { say('Not saved: ' + x.message); } }; if (now) return go(); e.timer = setTimeout(go, 500); }
+const times = () => document.querySelectorAll('#sl [data-t]').forEach(x => { const l = E.lines[x.closest('li').dataset.l]; if (l && x !== document.activeElement) x.value = tm(l[x.dataset.t]); });
+function edit(f, focus) { snap(); f(E.lines); E.lines.sort((a, b) => a[0] - b[0]); draw(); if (focus !== undefined) focusLine(focus); return save(true); }
+function focusLine(i, seek = true) { const t = $(`#sl [data-l="${i}"] textarea`); if (!t) return; E.quiet = !seek; t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'nearest' }); E.quiet = false; }
+function star(l, a, b) { const t = E.lines[l][2], s = t.lastIndexOf('*', a), on = [...t.matchAll(/\*([^*]+)\*/g)].find(m => m.index < a + 1 && m.index + m[0].length > a); return on ? t.slice(0, on.index) + on[1] + t.slice(on.index + on[0].length) : t.slice(0, a) + '*' + t.slice(a, b) + '*' + t.slice(b); }
+/* the picture shows the line; the bleep is a tone over the muted voice, as in the finished video */
+let snd = null;
+function watch() {
+  const v = $('#sv'), e = E; v.addEventListener('play', () => { if (snd?.v !== v) { snd?.x.close(); const x = new AudioContext(), voice = x.createGain(), tone = x.createGain(), o = x.createOscillator(); x.createMediaElementSource(v).connect(voice).connect(x.destination); o.frequency.value = 1000; tone.gain.value = 0; o.connect(tone).connect(x.destination); o.start(); snd = { v, x, voice, tone }; } snd.x.resume(); });
+  (function look() { if (E !== e || !v.isConnected) return; const t = v.currentTime, i = e.lines.findIndex(l => l[0] <= t && t < l[1]), c = $('#cap'), text = i < 0 ? '' : masked(e.lines[i][2]); if (c.textContent !== text) c.textContent = text;
+    if (i !== e.at) { document.querySelectorAll('#sl .on').forEach(x => x.classList.remove('on')); $(`#sl [data-l="${i}"]`)?.classList.add('on'); if (i >= 0 && !v.paused && !$('#sl').contains(document.activeElement)) $(`#sl [data-l="${i}"]`).scrollIntoView({ block: 'nearest' }); e.at = i; }
+    if (snd?.v === v) { const b = !v.paused && e.marks.some(m => m.bleep && m.start <= t && t < m.end); snd.voice.gain.value = b ? 0 : 1; snd.tone.gain.value = b && !v.muted ? .11 * v.volume : 0; e.tone = b; } requestAnimationFrame(look); })();
+}
+const lineOf = e => +e.closest('[data-l]').dataset.l, curLine = () => { if (E.cur < 0 || !E.lines[E.cur]) throw new Error('Click into a line first.'); return E.cur; };
+const srtLines = t => t.replace(/\r/g, '').split(/\n\s*\n/).map(b => { const m = /(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)[^\n]*\n([\s\S]*)/.exec(b); return m && [+m[1] * 3600 + +m[2] * 60 + +m[3] + m[4] / 1000, +m[5] * 3600 + +m[6] * 60 + +m[7] + m[8] / 1000, m[9].replace(/<[^>]+>/g, '').trim()]; }).filter(Boolean);
+document.addEventListener('focusin', e => { const li = e.target.closest('#sl [data-l]'); if (!li || !E) return; const i = +li.dataset.l; if (i !== E.cur) { E.cur = i; E.typed = false; if (!E.quiet && e.target.matches('textarea')) $('#sv').currentTime = E.lines[i][0] + .01; } });
+document.addEventListener('input', e => { if (!E || !e.target.matches('#sl textarea')) return; if (!E.typed) { snap(); E.typed = true; } E.lines[lineOf(e.target)][2] = e.target.value; save(); });
+document.addEventListener('keydown', e => { if (E && e.ctrlKey && e.code === 'Space') { e.preventDefault(); const v = $('#sv'); v.paused ? v.play() : v.pause(); } });
+
 /* routing */
 const PAGES = ['footage', 'order', 'cooking', 'package'];
-let job = null, page = 'jobs', lastHash = null, lastHTML = '';
+let job = null, page = 'jobs', sub = [], lastHash = null, lastHTML = '';
 function render() {
   if (!J) return;
-  const [a = 'jobs', b] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  job = J.find(j => j.id === a) || null; page = job ? (PAGES.includes(b) ? b : 'footage') : 'jobs';
+  const [a = 'jobs', b, n, i] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  job = J.find(j => j.id === a) || null; page = a === '?models' ? 'models' : !job ? 'jobs' : b === 'subtitles' && job.versions.some(v => v.n === +n && v.parts[i - 1]) ? b : PAGES.includes(b) ? b : 'footage'; sub = [+n, +i];
   const act = document.activeElement?.id, typed = act && document.activeElement.matches('input[type=text]') ? document.activeElement.value : null, html = V[page](job);
   if (html !== lastHTML || lastHash !== location.hash) { $('#main').innerHTML = lastHTML = html; if (act && document.getElementById(act)) { const e = document.getElementById(act); if (typed !== null) e.value = typed; e.focus({ preventScroll: true }); } }
+  $('#nav-m').toggleAttribute('aria-current', page === 'models'); if (page === 'subtitles') openSubs(); else E = null;
   const t = $('#track'); t.hidden = !job;
   if (job) { const d = { footage: job.files.length && !blocked(job).length, order: job.cook.state !== 'idle', cooking: job.cook.state === 'done', package: false };
-    t.innerHTML = PAGES.map(p => `<a href="${link(job, p)}" class="${d[p] ? 'done' : ''}"${p === page ? ' aria-current="step"' : ''}>${p[0].toUpperCase() + p.slice(1)}</a>`).join('');
+    t.innerHTML = PAGES.map(p => `<a href="${link(job, p)}" class="${d[p] ? 'done' : ''}"${p === page || p === 'package' && page === 'subtitles' ? ' aria-current="step"' : ''}>${p[0].toUpperCase() + p.slice(1)}</a>`).join('');
     $('.night .now')?.style.setProperty('--p', Math.max(.04, job.cook.progress)); }
   document.title = (job ? job.name + ', ' : '') + page + ' | ' + APP;
   if (lastHash !== location.hash) { if (lastHash !== null) { $('#main').focus({ preventScroll: true }); scrollTo(0, 0); } lastHash = location.hash; }
 }
 async function poll() {
   if (J?.some(running)) try { const was = J.filter(running).map(j => j.id); J = await ask('GET', ''); for (const j of J) if (was.includes(j.id) && !running(j)) say(j.cook.state === 'done' ? `“${j.name}” is ready.` : `“${j.name}”: ${j.cook.message || 'stopped'}`); render(); } catch (e) { say(e.message); }
+  if (M?.busy) try { const m = await ask('GET', '/api/models'), was = M.busy; M = m; if (was !== m.busy) { render(); if (!m.busy) say(m.error || 'The speech model is ready.'); } } catch (e) { say(e.message); }
   setTimeout(poll, 1000);
 }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
@@ -133,6 +194,21 @@ const DO = {
   deljob(e) { const j = J.find(x => x.id === e.dataset.id); dialog(`<h2 id="dlg-t">Remove “${esc(j.name)}”?</h2><p>The job disappears from this list. Footage and packages beside it stay.</p><div class="acts"><button class="btn main" data-do="deljob2" data-id="${esc(j.id)}">Remove the job</button><button class="btn" data-do="close">Keep it</button></div>`); },
   async deljob2(e) { $('#dlg').close(); await ask('DELETE', '/' + encodeURIComponent(e.dataset.id)); J = J.filter(j => j.id !== e.dataset.id); render(); },
   async start() { await change('POST', '/start'); go(link(job, 'cooking')); },
+  async getmodel() { M = await ask('POST', '/api/models/get'); render(); },
+  undo() { if (!E.undo.length) return; E.lines = JSON.parse(E.undo.pop()); E.typed = false; draw(); return save(true); },
+  setstart() { const i = curLine(), t = $('#sv').currentTime; return edit(L => { if (t >= L[i][1]) L[i][1] = t + 1; L[i][0] = t; }); }, setend() { const i = curLine(), t = $('#sv').currentTime; if (t <= E.lines[i][0]) throw new Error('The line starts after this point.'); return edit(L => { L[i][1] = t; }); },
+  addline() { const t = $('#sv').currentTime, nl = [t, Math.min(t + 2, E.end), '']; const inside = E.lines.find(l => l[0] <= t && t < l[1]); if (inside) nl[1] = Math.max(inside[1], t + .5); const next = E.lines.find(l => l[0] > t); if (next) nl[1] = Math.min(nl[1], next[0]); const saved = edit(L => { if (inside) inside[1] = t; L.push(nl); }); focusLine(E.lines.indexOf(nl), false); return saved; },
+  delline(e) { const i = lineOf(e); return edit(L => { L.splice(i, 1); }); },
+  join(e) { const i = lineOf(e); return edit(L => { L[i][2] = [L[i][2], L[i + 1][2]].map(x => x.trim()).filter(Boolean).join(' '); L[i][1] = L[i + 1][1]; L.splice(i + 1, 1); }, i); },
+  split(e) { const i = lineOf(e), b = e.closest('li').querySelector('textarea'), t = E.lines[i][2]; let c = b.selectionStart; if (c <= 0 || c >= t.length) { c = t.indexOf(' ', t.length / 2); if (c < 0) c = t.lastIndexOf(' '); } if (c <= 0) throw new Error('There is only one word in this line.');
+    return edit(L => { const [a, z] = L[i], m = a + (z - a) * c / t.length; L.splice(i, 1, [a, m, t.slice(0, c).trim()], [m, z, t.slice(c).trim()]); }, i + 1); },
+  bleep(e) { const i = lineOf(e), b = e.closest('li').querySelector('textarea'), t = E.lines[i][2], w = /[\p{L}\p{N}'’-]/u; let [a, z] = [b.selectionStart, b.selectionEnd]; if (a === z) { while (a > 0 && w.test(t[a - 1])) a--; while (z < t.length && w.test(t[z])) z++; } else { while (a < z && !w.test(t[a])) a++; while (z > a && !w.test(t[z - 1])) z--; } if (a >= z) throw new Error('Put the cursor into the word first.'); return edit(L => { L[i][2] = star(i, a, z); }, i); },
+  mark(e) { const m = E.marks[e.dataset.k]; return edit(L => { L[m.line][2] = star(m.line, m.at, m.to); }); },
+  bleepall() { const ms = E.marks.filter(m => !m.bleep).reverse(); return edit(L => { for (const m of ms) L[m.line][2] = star(m.line, m.at, m.to); }); },
+  hear(e) { const v = $('#sv'); v.currentTime = Math.max(0, E.marks[e.dataset.k].start - 1.5); return v.play(); },
+  again() { dialog('<h2 id="dlg-t">Start over from the speech?</h2><p>Your corrections in this part are replaced. “Undo” brings them back while this page is open.</p><div class="acts"><button class="btn main" data-do="again2">Start over</button><button class="btn" data-do="close">Keep my text</button></div>'); },
+  async again2() { $('#dlg').close(); snap(); const d = await ask('POST', E.path + '/again'); E.lines = d.lines; E.marks = d.marks; draw(); },
+  async finish() { await save(true); const n = sub[0]; await change('POST', `/versions/${n}/finish`, { burn: $('#burn').checked }); go(link(job, 'cooking')); },
   pause: () => change('POST', '/pause'), resume: () => change('POST', '/resume'),
   stop() { dialog('<h2 id="dlg-t">Stop the job?</h2><p>Finished steps are kept, you can continue later. Footage and earlier versions stay.</p><div class="acts"><button class="btn main" data-do="stop2">Stop the job</button><button class="btn" data-do="close">Keep cooking</button></div>'); },
   async stop2() { $('#dlg').close(); await change('POST', '/stop'); },
@@ -148,14 +224,19 @@ const safe = async f => { try { await f(); } catch (e) { if ($('#dlg').open) $('
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) safe(() => DO[b.dataset.do](b)); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target, n = String(new FormData(f).get('n') || '').trim(); if (!n) return;
   if (f.dataset.form === 'newjob') safe(async () => { const j = put(await ask('POST', '', { name: n })); go(link(j, 'footage')); });
+  if (f.dataset.form === 'swap') safe(async () => { const to = $('#re').value, rx = new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), parts = job.versions.find(v => v.n === sub[0]).parts.length; let c = 0; const swap = L => { let k = 0; for (const l of L) l[2] = l[2].replace(rx, () => { k++; return to; }); c += k; return k; };
+    if (E.lines.some(l => l[2].search(rx) >= 0)) await edit(swap); for (let i = 1; i <= parts; i++) if (i !== sub[1]) { const p = rest(sub[0], i), d = await ask('GET', p); if (swap(d.lines)) await ask('PUT', p, { lines: d.lines }); } say(c ? `Replaced ${c === 1 ? 'once' : c + ' times'}.` : 'Not found in the subtitles.'); });
   if (f.dataset.form === 'path') safe(async () => { await add([n]); $('#pt').value = ''; }); });
 document.addEventListener('change', e => { const t = e.target;
-  if (t.dataset.ch) safe(() => change('PATCH', '/files/' + t.dataset.id, { [t.dataset.ch]: t.value.trim() }));
-  else if (t.closest('#of')) safe(async () => { const d = new FormData($('#of')), o = { parts: Math.round(+d.get('parts')) || 1, pauses: d.get('pauses'), pace: d.get('pace'), premiere: d.has('premiere'), edius: d.has('edius') }; if (d.get('out')) o.out = d.get('out');
+  if (t.closest('#mf')) safe(async () => { const d = new FormData($('#mf')); if (t.name === 'own' && t.value.trim()) $('[name=ear][value=own]').checked = true; if (d.get('ear') === 'own' && !$('#ow').value.trim()) { $('#ow').focus(); return; } M = await ask('PUT', '/api/models', { ear: t.name === 'own' && t.value.trim() ? 'own' : d.get('ear'), own: d.get('own') }); render(); });
+  else if (t.dataset.t) safe(async () => { const i = lineOf(t), s = secs(t.value); if (s === null) { t.value = tm(E.lines[i][t.dataset.t]); throw new Error('Write the time like 1:23.4'); } const l = E.lines[i]; await edit(() => { l[t.dataset.t] = s; if (l[1] <= l[0]) l[t.dataset.t === '0' ? 1 : 0] = t.dataset.t === '0' ? s + 1 : Math.max(0, s - 1); }); });
+  else if (t.id === 'srt') safe(async () => { const L = srtLines(await t.files[0].text()); t.value = ''; if (!L.length) throw new Error('There are no subtitles in this file.'); await edit(X => { X.splice(0, X.length, ...L); }); say(`${many(L.length, 'line')} loaded.`); });
+  else if (t.dataset.ch) safe(() => change('PATCH', '/files/' + t.dataset.id, { [t.dataset.ch]: t.value.trim() }));
+  else if (t.closest('#of')) safe(async () => { const d = new FormData($('#of')), o = { parts: Math.round(+d.get('parts')) || 1, pauses: d.get('pauses'), pace: d.get('pace'), premiere: d.has('premiere'), edius: d.has('edius') }; if (M.installed) Object.assign(o, { subs: d.has('subs'), lang: d.get('lang') }); if (d.get('out')) o.out = d.get('out');
     put(await ask('PUT', at(job) + '/order', o)); job = J.find(j => j.id === job.id); $('#pa').value = job.order.parts; $('#slip').innerHTML = slip(job);}); });
 const dz = e => page === 'footage' && e.dataTransfer?.types.includes('Files');
 document.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); if (dz(e)) $('#drop').classList.add('over'); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop')?.classList.remove('over'); });
 document.addEventListener('drop', e => { e.preventDefault(); $('#drop')?.classList.remove('over'); if (dz(e) && !window.pywebview) say('A browser hides where dropped files are. Paste the path instead, or use the program window.'); });
-addEventListener('hashchange', render); addEventListener('pywebviewready', () => { lastHTML = ''; render(); });
-safe(async () => { J = await ask('GET', '');render(); poll(); });
+addEventListener('hashchange', () => { if (E?.timer) save(true); render(); }); addEventListener('pagehide', () => { if (E?.timer) save(true); }); addEventListener('pywebviewready', () => { lastHTML = ''; render(); });
+safe(async () => { [J, M] = [await ask('GET', ''), await ask('GET', '/api/models')]; render(); poll(); });
