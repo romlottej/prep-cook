@@ -1,0 +1,12 @@
+/* The whole look in one place: type, colours, spacing. A stand-in until the program has its own brand.
+   --red means one thing only: now, or the next action. */
+@font-face { font-family: "Montserrat"; src: url(fonts/Montserrat-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Montserrat"; src: url(fonts/Montserrat-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Montserrat"; src: url(fonts/Montserrat-Bold.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Montserrat"; src: url(fonts/Montserrat-ExtraBold.woff2) format("woff2"); font-weight: 800; font-display: swap; }
+:root {
+  --midnight: #111111; --surface: #1b1b1b; --raised: #272727; --line: rgb(255 255 255 / .16);
+  --white: #ffffff; --text: #d6d6d6; --muted: #a9a9a9; --red: #a1240b; --red-light: #c42d0d;
+  --pad: clamp(16px, 4vw, 48px); --head: 168px;
+  accent-color: var(--red-light); color-scheme: dark;
+}

@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+.pytest_cache/
+.superpowers/
+*.partial
+prototype/*.txt
+private_names.txt
