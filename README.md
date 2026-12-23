@@ -15,7 +15,7 @@ Every version is kept. Nothing is uploaded, and your footage is only read, never
 ## Install
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [ffmpeg](https://ffmpeg.org/download.html):
    - Windows: `winget install astral-sh.uv Gyan.FFmpeg`
-   - Mac, with [Homebrew](https://brew.sh): `brew install uv ffmpeg`
+   - Mac, with [Homebrew](https://brew.sh): `brew install uv ffmpeg-full` (the plain `ffmpeg` works too, but cannot convert HDR footage from an iPhone)
    - Linux: ffmpeg from your package manager, uv from its page
 2. Download this repository and unpack it.
 3. Double-click `start.bat` (Windows) or `start.command` (Mac). On Linux, run `./start.command`.

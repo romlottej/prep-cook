@@ -20,7 +20,7 @@ def hashes(d): return {p.relative_to(d): hashlib.md5(p.read_bytes()).hexdigest()
 
 def test_whole_night_and_versions_never_change(job, clip):
     shoot(job, clip); job.order |= {'parts': 2, 'edius': True}; v1, s = cook(job)
-    assert sorted(str(p.relative_to(v1)) for p in v1.rglob('*') if p.is_file()) == ['edit.json', 'edius.xml', 'parts/part_01.mp4', 'parts/part_02.mp4', 'premiere.xml', 'report.html', 'report.json', 'version.json']
+    assert sorted(p.relative_to(v1).as_posix() for p in v1.rglob('*') if p.is_file()) == ['edit.json', 'edius.xml', 'parts/part_01.mp4', 'parts/part_02.mp4', 'premiere.xml', 'report.html', 'report.json', 'version.json']
     assert v1.parent.parent == job.files[0].paths[0].parent and s['of'] == len(steps.STEPS)
     e = Edit.load(v1 / 'edit.json'); assert edit.validate(e, job) == [] and {c.angle for p in e.parts for c in p.cuts} == {'f1', 'f2'} and sum(edit.length(p) for p in e.parts) < 21 * 25
     before = hashes(v1); job.order |= {'parts': 1, 'pauses': 'keep', 'edius': False}; v2, _ = cook(job)
@@ -65,6 +65,4 @@ def test_open_folder_command(tmp_path, monkeypatch, system, want):
     package.open_folder(tmp_path); assert got == [[want, str(tmp_path)]]
 
 def test_unwritable_footage_folder_falls_back(job, clip, monkeypatch):
-    shoot(job, clip); job.files[0].paths[0].parent.chmod(0o555)
-    try: assert package.new_version(job) == job.dir / 'versions' / 'v1'
-    finally: job.files[0].paths[0].parent.chmod(0o755)
+    shoot(job, clip); monkeypatch.setattr(package, 'writable', lambda d: False); assert package.new_version(job) == job.dir / 'versions' / 'v1'
